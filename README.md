@@ -59,6 +59,10 @@ What is planned and in progress here: the issues labelled [`epic`](https://githu
 
 <!-- epics:end -->
 
+## Install
+
+Installing `core/` and using it from CMake: [docs/install.md](docs/install.md).
+
 ## Licence
 
 GPL-2.0-only, with `core/` MIT OR GPL-2.0-only: see [LICENSING.md](LICENSING.md).
