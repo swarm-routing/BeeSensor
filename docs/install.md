@@ -58,7 +58,14 @@ repository's own gates are `make check`.
 
 The install puts the headers under `include/beesensor-core/`, the static
 library, and the CMake package `beesensor-core`, whose imported target is
-`beesensor::core` (it links `swarm::core`). Consume it:
+`beesensor::core` (it links `swarm::core`). Consume it from a new, separate
+project directory, outside this repository:
+
+```bash
+mkdir -p ~/my-simulation && cd ~/my-simulation
+```
+
+`CMakeLists.txt`:
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -81,6 +88,8 @@ int main()
     std::cout << "beesensor-core " << beesensor::core::version() << '\n';
 }
 ```
+
+Then, in that directory:
 
 ```bash
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/local"
