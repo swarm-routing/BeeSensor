@@ -89,8 +89,36 @@ void RoutingProtocol::SetIpv4(Ptr<Ipv4> ipv4) {
 
 void RoutingProtocol::DoInitialize() {
     // The interfaces are up by now (addresses are assigned before the
-    // simulation starts), so the node's address is known. The protocol
-    // constants are core::Config's defaults, each sourced in docs/fidelity.md.
+    // simulation starts), so the node's address is known.
+    CreateRouter();
+    SwarmRoutingBase::DoInitialize();
+}
+
+void RoutingProtocol::DoNodeShutdown() {
+    // BeeSensor sends nothing on leaving: neighbours notice through their
+    // paths' forager returns (fidelity.md, path maintenance).
+    DropRouter();
+}
+
+void RoutingProtocol::DoNodeCrash() {
+    DropRouter();
+}
+
+void RoutingProtocol::DoNodeStart() {
+    // a restarted node starts with no paths, tables or pending timers
+    CreateRouter();
+}
+
+void RoutingProtocol::DropRouter() {
+    // The base cancels every pending timer and flushes the deferred queue
+    // right after this hook (GoDown), so nothing calls into the router again.
+    m_router.reset();
+    m_deferred.clear();
+}
+
+void RoutingProtocol::CreateRouter() {
+    // The protocol constants are core::Config's defaults, each sourced in
+    // docs/fidelity.md.
     m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, core::Config{},
                                               m_clock, Rng(), Timers(), &m_energy);
     m_router->setObserver(&Observer());
@@ -102,7 +130,6 @@ void RoutingProtocol::DoInitialize() {
         }
     });
     m_router->setRouteReady([this] { Resume(); });
-    SwarmRoutingBase::DoInitialize();
 }
 
 void RoutingProtocol::DoDispose() {
@@ -144,6 +171,21 @@ bool RoutingProtocol::SubnetBroadcast(Ipv4Address dst) const {
     return false;
 }
 
+uint32_t RoutingProtocol::MaxEventSize() const {
+    // the larger wrapping: a forward scout's IP and UDP headers, the scout,
+    // then the event's own IP header (a forager adds only its data header)
+    const uint32_t ipHeader = Ipv4Header().GetSerializedSize();
+    const uint32_t wrap = ipHeader + UdpHeader().GetSerializedSize() +
+                          EncodedSize(static_cast<uint8_t>(core::Kind::ForwardScout)) + ipHeader;
+    uint32_t mtu = 0;
+    for (uint32_t i = 0; i < m_l3->GetNInterfaces(); ++i) {
+        if (DynamicCast<LoopbackNetDevice>(m_l3->GetNetDevice(i))) continue;
+        const uint32_t m = m_l3->GetMtu(i);
+        if (mtu == 0 || m < mtu) mtu = m;
+    }
+    return mtu > wrap ? mtu - wrap : 0;
+}
+
 void RoutingProtocol::Broadcast(Ptr<Packet> p) {
     // through the core's timer port: the base cancels what is pending at
     // dispose, and the draw comes from the seeded stream (org rule 5)
@@ -173,6 +215,14 @@ RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const I
                                                     const ErrorCallback& ecb) {
     if (header.GetProtocol() != kUdpProtocol) {
         // BeeSensor carries the sensors' events (UDP); nothing else rides it.
+        DropData(p, header, ecb);
+        return Outcome::Dropped;
+    }
+    if (p->GetSize() > MaxEventSize()) {
+        // A fragmented forager would lose its header on every fragment but
+        // the first, and relays route fragments one by one: an event must fit
+        // one frame, in a forager or a forward scout (v0 limit).
+        NS_LOG_DEBUG("an event of " << p->GetSize() << " bytes does not fit one frame: dropped");
         DropData(p, header, ecb);
         return Outcome::Dropped;
     }
@@ -250,8 +300,9 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
     }
     // Control, broadcast (limited or subnet-directed) and multicast are the
     // base's: only unicast data is an event or a forager.
-    if (!m_router || !m_l3 || !idev || control || dst.IsBroadcast() || dst.IsMulticast() ||
-        SubnetBroadcast(dst)) {
+    // A node that is down routes nothing: the base refuses it.
+    if (IsDown() || !m_router || !m_l3 || !idev || control || dst.IsBroadcast() ||
+        dst.IsMulticast() || SubnetBroadcast(dst)) {
         return SwarmRoutingBase::RouteInput(p, header, idev, ucb, mcb, lcb, ecb);
     }
     const int32_t iif = m_l3->GetInterfaceForDevice(idev);
@@ -265,6 +316,10 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         // carried: add it back (as the base does).
         Ipv4Header own = header;
         own.SetTtl(header.GetTtl() + 1);
+        // The deferred queue is the event cache: it drops held events on its
+        // own (age, overflow), so the core admits by what it still holds.
+        GetDeferredQueue()->Purge();
+        m_router->setQueuedEvents(GetDeferredQueue()->Size());
         if (Originate(p, own, ucb, ecb) == Outcome::Queued) {
             Defer(p, own, ucb, ecb);  // held until RouteReady
         }

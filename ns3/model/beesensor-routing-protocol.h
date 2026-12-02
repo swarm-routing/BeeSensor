@@ -87,8 +87,18 @@ protected:
                               Ptr<const Packet> p) override;
     void StartDiscovery(Ipv4Address dst) override;
     void RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address receiver) override;
+    // Lifecycle (#43 in swarm-adapter-ns3): a node going down drops its
+    // router; one coming back up starts a fresh one.
+    void DoNodeShutdown() override;
+    void DoNodeCrash() override;
+    void DoNodeStart() override;
 
 private:
+    void CreateRouter();
+    void DropRouter();
+    /// The largest event that still fits one frame on every interface, in a
+    /// forward scout (the larger of the two wrappings).
+    uint32_t MaxEventSize() const;
     /// The core's energy port: the base's Energy() read on every call, so an
     /// EnergyMetricHook installed after the protocol is still seen.
     class EnergyPort : public swarm::core::IEnergy {

@@ -104,6 +104,11 @@ public:
     std::size_t forwardingEntries() const { return forwarding_.size(); }
     std::size_t scoutCacheEntries() const { return scoutCache_.size(); }
     std::size_t queuedEvents() const { return queuedEvents_; }
+    /// The events the host still holds for this router. The host owns the
+    /// queue (golden rule 11) and may drop held events on its own (age,
+    /// overflow, the node going down); it reports what is left, so the event
+    /// cache admits up to eventCacheSize live events, not counts the lost.
+    void setQueuedEvents(std::size_t n) { queuedEvents_ = n; }
     /// Forager groups waiting at this sink for their swarm.
     std::size_t waitingGroups() const { return waiting_.size(); }
     bool searching() const { return searching_; }

@@ -49,10 +49,15 @@ each on a battery, every node but the sink sending a small UDP reading to
 the sink at node 0. It prints one `##FLOW##` line per source and a
 `##TOTAL##` line (PDR, sources holding a path, the lowest battery); a fixed
 `--seed` gives byte-identical output (CI's determinism leg runs it twice).
-In the `ns3-dev` image, after `make build`'s `ns3-build-contrib`:
+`make build` builds in a container that is removed afterwards, so build and
+run in one: the same mounts as `make build` (after it has cloned
+`../swarm-adapter-ns3`), with `ns3-build-contrib --run`:
 
 ```bash
-./ns3 run "beesensor-example --seed=1 --side=4 --time=60"
+docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/swarm-adapter-ns3:ro" \
+  ghcr.io/swarm-routing/ns3-dev:latest-debug ns3-build-contrib \
+  --run "beesensor-example --seed=1 --side=4 --time=60" \
+  swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
 ```
 
 The benchmark scenario is sim-tools' WSN convergecast family (AGENTS.md

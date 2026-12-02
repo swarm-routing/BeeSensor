@@ -270,6 +270,8 @@ struct Scenario {
     double time = 20.0;
     uint32_t seed = 1;
     bool battery = false;
+    uint32_t packetSize = 32;
+    double crashSinkAt = -1;  ///< >= 0: the sink crashes then, and restarts 1 s later
     double range = 100.0;
 };
 
@@ -369,11 +371,16 @@ ScenarioResult RunScenario(const Scenario& s) {
         UdpClientHelper client(ifs.GetAddress(s.sink), kDataPort);
         client.SetAttribute("MaxPackets", UintegerValue(s.packets));
         client.SetAttribute("Interval", TimeValue(Seconds(s.interval)));
-        client.SetAttribute("PacketSize", UintegerValue(32));
+        client.SetAttribute("PacketSize", UintegerValue(s.packetSize));
         ApplicationContainer c = client.Install(n.Get(i));
         c.Start(Seconds(1.0 + 0.1 * i));
     }
 
+    if (s.crashSinkAt >= 0) {
+        Ptr<RoutingProtocol> sink = n.Get(s.sink)->GetObject<RoutingProtocol>();
+        Simulator::Schedule(Seconds(s.crashSinkAt), &RoutingProtocol::Crash, sink);
+        Simulator::Schedule(Seconds(s.crashSinkAt + 1.0), &RoutingProtocol::Start, sink);
+    }
     Simulator::Stop(Seconds(s.time));
     Simulator::Run();
     for (uint32_t i = 0; i < n.GetN(); ++i) {
@@ -468,6 +475,53 @@ private:
     }
 };
 
+class SinkRestartTest : public TestCase {
+public:
+    SinkRestartTest() : TestCase("adapter: a sink that crashes and restarts serves again") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(3, 80.0);
+        s.sources = {2};
+        s.packets = 40;
+        s.interval = 0.25;  // events from 1.2 s to 10.95 s
+        s.time = 14.0;
+        s.crashSinkAt = 3.0;  // down from 3 s to 4 s, with swarms pending
+        const ScenarioResult r = RunScenario(s);
+        uint32_t after = 0;
+        std::istringstream in(r.trace);
+        int64_t ns = 0;
+        uint32_t src = 0;
+        uint32_t size = 0;
+        while (in >> ns >> src >> size) {
+            if (ns > 6'000'000'000) ++after;  // well after the restart
+        }
+        NS_TEST_EXPECT_MSG_GT(after, 10u, "events reach the restarted sink");
+        NS_TEST_EXPECT_MSG_GT(r.paths[2], 0u, "the source holds a path to it");
+    }
+};
+
+class OversizeEventTest : public TestCase {
+public:
+    OversizeEventTest() : TestCase("adapter: an event too large for one frame is refused") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(3, 80.0);
+        s.sources = {2};
+        s.packetSize = 2400;  // over 802.11's 2296-byte MTU: it would fragment
+        s.time = 12.0;
+        const ScenarioResult big = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(big.rxTotal, 0u, "nothing half-delivered");
+        NS_TEST_EXPECT_MSG_EQ(big.paths[2], 0u, "and no scout went out for it");
+        s.packetSize = 2000;  // fits, wrapped in a forward scout
+        const ScenarioResult fits = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(fits.rxTotal, s.packets, "a large event that fits is delivered");
+    }
+};
+
 class DeterminismTest : public TestCase {
 public:
     DeterminismTest()
@@ -502,6 +556,8 @@ public:
         AddTestCase(new GridDeliveryTest, Duration::QUICK);
         AddTestCase(new EventInScoutTest, Duration::QUICK);
         AddTestCase(new EnergyPortTest, Duration::QUICK);
+        AddTestCase(new SinkRestartTest, Duration::QUICK);
+        AddTestCase(new OversizeEventTest, Duration::QUICK);
         AddTestCase(new DeterminismTest, Duration::QUICK);
     }
 };
