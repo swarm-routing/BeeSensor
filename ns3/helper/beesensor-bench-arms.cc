@@ -12,6 +12,8 @@
 // node BeeSensor's sink. A run without --sink is refused (Validate).
 #include "ns3/abort.h"
 #include "ns3/beesensor-helper.h"
+#include "ns3/boolean.h"
+#include "ns3/global-value.h"
 #include "ns3/routing-bench-arm.h"
 
 #include <cstdint>
@@ -27,21 +29,30 @@ namespace {
 /// attribute defaults; every run of one process shares its command line.
 int64_t g_sink = -1;
 
-/// The value of `--sink=N` among the harness's arguments, or -1.
+/// The value of the harness's `sink` option, or -1. ns-3's CommandLine reads
+/// `--sink=N` and `-sink=N` alike, the last one given winning; so does this.
 int64_t SinkArgument(const std::vector<std::string>& args) {
-    static const std::string kSink = "--sink=";
     int64_t sink = -1;
     for (const std::string& a : args) {
-        if (a.rfind(kSink, 0) == 0) {
+        for (const std::string prefix : {"--sink=", "-sink="}) {
+            if (a.rfind(prefix, 0) != 0) continue;
             try {
-                sink = std::stoll(a.substr(kSink.size()));
+                sink = std::stoll(a.substr(prefix.size()));
             } catch (const std::exception&) {
                 sink = -1;  // the harness itself refuses a malformed value
             }
+            break;
         }
     }
     return sink;
 }
+
+/// Opt-in, for the per-PR delivery smoke: a run that delivers nothing fails
+/// (Check). Off by default, so a benchmark records a zero like any result.
+/// ns-3's CommandLine sets it: --BeeSensorBenchRequireDelivery=1.
+GlobalValue g_requireDelivery("BeeSensorBenchRequireDelivery",
+                              "Abort a beesensor run that delivers no data (the CI smoke)",
+                              BooleanValue(false), MakeBooleanChecker());
 
 class BeeSensorArm : public bench::Arm {
 public:
@@ -66,6 +77,12 @@ public:
     // would add (a WifiLinkMonitor per wifi node, an EnergyMetricHook per node
     // with an energy source, the battery the core reads) are added here.
     void AfterStack(bench::RunContext& run) override { SwarmMonitorHelper().Install(run.nodes); }
+    void Check(bench::RunContext& run, const bench::Measurement& m) override {
+        BooleanValue require;
+        g_requireDelivery.GetValue(require);
+        NS_ABORT_MSG_IF(require.Get() && m.DeliveredDataBytes() <= 0.0,
+                        "beesensor: the run (seed " << run.seed << ") delivered no data");
+    }
 
 private:
     BeeSensorHelper m_helper;

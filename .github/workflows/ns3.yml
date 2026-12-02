@@ -72,8 +72,10 @@ jobs:
       sonar: ${{ inputs.ns3-versions == '' }}
       # The delivery smoke through the harness: converge mode (every flow to
       # node 0, BeeSensor's sink; golden rule 13) on a static field (pause
-      # past the run's end). The arm refuses a run without --sink.
-      run: routing-compare --nNodes=20 --time=30 --runs=1 --sink=0 --pause=1000 --protocols=beesensor
+      # past the run's end). The arm refuses a run without --sink, and with
+      # BeeSensorBenchRequireDelivery it aborts a run that delivers nothing,
+      # so the smoke fails on PDR 0.
+      run: routing-compare --nNodes=20 --time=30 --runs=1 --sink=0 --pause=1000 --protocols=beesensor --BeeSensorBenchRequireDelivery=1
       # a fixed seed gives byte-identical output (org rule 5): the example, run twice
       determinism: beesensor-example --seed={seed}
       dual-roots: 'core/'
