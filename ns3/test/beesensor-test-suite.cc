@@ -30,6 +30,8 @@
 #include "ns3/udp-client-server-helper.h"
 #include "ns3/uinteger.h"
 #include "ns3/wifi-helper.h"
+#include "ns3/wifi-net-device.h"
+#include "ns3/wifi-phy.h"
 #include "ns3/wifi-radio-energy-model-helper.h"
 #include "ns3/yans-wifi-helper.h"
 
@@ -271,17 +273,23 @@ struct Scenario {
     uint32_t seed = 1;
     bool battery = false;
     uint32_t packetSize = 32;
-    double crashSinkAt = -1;  ///< >= 0: the sink crashes then, and restarts 1 s later
+    int32_t downNode = -1;  ///< >= 0: this node goes down at downAt, up downFor later
+    double downAt = 0;
+    double downFor = 1.0;
+    bool shutdown = false;   ///< down by Shutdown(), else by Crash()
+    uint32_t relayMtu = 0;   ///< > 0: node 1's device MTU
+    double queueMaxAge = 0;  ///< > 0: every node's deferred-queue MaxAge (s)
     double range = 100.0;
 };
 
 struct ScenarioResult {
     std::map<uint32_t, uint32_t> rx;  ///< deliveries at the sink, by source node
     uint32_t rxTotal = 0;
-    std::vector<uint32_t> paths;    ///< Paths() of each node at the end
-    std::vector<double> energy;     ///< the core's battery reading, per node
-    std::vector<double> batteries;  ///< the energy sources' own fraction (battery only)
-    std::string trace;              ///< every delivery: time, source, size
+    std::vector<uint32_t> paths;             ///< Paths() of each node at the end
+    std::vector<double> energy;              ///< the core's battery reading, per node
+    std::vector<double> batteries;           ///< the energy sources' own fraction (battery only)
+    std::string trace;                       ///< every delivery: time, source, size
+    std::vector<std::vector<int64_t>> txAt;  ///< each node's frame transmissions (ns)
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -327,6 +335,7 @@ ScenarioResult RunScenario(const Scenario& s) {
     WifiMacHelper mac;
     mac.SetType("ns3::AdhocWifiMac");
     NetDeviceContainer devices = wifi.Install(phy, mac, n);
+    if (s.relayMtu > 0) devices.Get(1)->SetMtu(static_cast<uint16_t>(s.relayMtu));
 
     BeeSensorHelper bee;
     bee.SetSinks(NodeContainer(n.Get(s.sink)));
@@ -376,10 +385,28 @@ ScenarioResult RunScenario(const Scenario& s) {
         c.Start(Seconds(1.0 + 0.1 * i));
     }
 
-    if (s.crashSinkAt >= 0) {
-        Ptr<RoutingProtocol> sink = n.Get(s.sink)->GetObject<RoutingProtocol>();
-        Simulator::Schedule(Seconds(s.crashSinkAt), &RoutingProtocol::Crash, sink);
-        Simulator::Schedule(Seconds(s.crashSinkAt + 1.0), &RoutingProtocol::Start, sink);
+    if (s.downNode >= 0) {
+        Ptr<RoutingProtocol> down =
+            n.Get(static_cast<uint32_t>(s.downNode))->GetObject<RoutingProtocol>();
+        Simulator::Schedule(Seconds(s.downAt),
+                            s.shutdown ? &RoutingProtocol::Shutdown : &RoutingProtocol::Crash,
+                            down);
+        Simulator::Schedule(Seconds(s.downAt + s.downFor), &RoutingProtocol::Start, down);
+    }
+    if (s.queueMaxAge > 0) {
+        for (uint32_t i = 0; i < n.GetN(); ++i) {
+            n.Get(i)->GetObject<RoutingProtocol>()->GetDeferredQueue()->SetAttribute(
+                "MaxAge", TimeValue(Seconds(s.queueMaxAge)));
+        }
+    }
+    r.txAt.resize(n.GetN());
+    for (uint32_t i = 0; i < n.GetN(); ++i) {
+        Ptr<WifiNetDevice> w = DynamicCast<WifiNetDevice>(devices.Get(i));
+        w->GetPhy()->TraceConnectWithoutContext(
+            "PhyTxBegin",
+            Callback<void, Ptr<const Packet>, double>([&r, i](Ptr<const Packet>, double) {
+                r.txAt[i].push_back(Simulator::Now().GetNanoSeconds());
+            }));
     }
     Simulator::Stop(Seconds(s.time));
     Simulator::Run();
@@ -393,6 +420,26 @@ ScenarioResult RunScenario(const Scenario& s) {
     r.trace = trace.str();
     Simulator::Destroy();
     return r;
+}
+
+/// Deliveries at the sink in [from, to) seconds.
+uint32_t DeliveredBetween(const ScenarioResult& r, double from, double to) {
+    uint32_t n = 0;
+    std::istringstream in(r.trace);
+    int64_t ns = 0;
+    uint32_t src = 0;
+    uint32_t size = 0;
+    while (in >> ns >> src >> size) {
+        if (ns >= from * 1e9 && ns < to * 1e9) ++n;
+    }
+    return n;
+}
+
+/// Frames node `node` began to transmit in [from, to) seconds.
+uint32_t TxBetween(const ScenarioResult& r, uint32_t node, double from, double to) {
+    return static_cast<uint32_t>(
+        std::count_if(r.txAt[node].begin(), r.txAt[node].end(),
+                      [&](int64_t ns) { return ns >= from * 1e9 && ns < to * 1e9; }));
 }
 
 class ChainDeliveryTest : public TestCase {
@@ -487,18 +534,82 @@ private:
         s.packets = 40;
         s.interval = 0.25;  // events from 1.2 s to 10.95 s
         s.time = 14.0;
-        s.crashSinkAt = 3.0;  // down from 3 s to 4 s, with swarms pending
+        s.downNode = 0;  // the sink, down from 3 s to 4 s, with swarms pending
+        s.downAt = 3.0;
         const ScenarioResult r = RunScenario(s);
-        uint32_t after = 0;
-        std::istringstream in(r.trace);
-        int64_t ns = 0;
-        uint32_t src = 0;
-        uint32_t size = 0;
-        while (in >> ns >> src >> size) {
-            if (ns > 6'000'000'000) ++after;  // well after the restart
-        }
-        NS_TEST_EXPECT_MSG_GT(after, 10u, "events reach the restarted sink");
+        NS_TEST_EXPECT_MSG_GT(DeliveredBetween(r, 6.0, 1e9), 10u,
+                              "events reach the restarted sink");
         NS_TEST_EXPECT_MSG_GT(r.paths[2], 0u, "the source holds a path to it");
+    }
+};
+
+class DownRelayTest : public TestCase {
+public:
+    DownRelayTest() : TestCase("adapter: a relay that is down routes no forager") {}
+
+private:
+    void DoRun() override {
+        for (const bool shutdown : {false, true}) {
+            Scenario s;
+            s.positions = Line(3, 80.0);  // the relay is the only path
+            s.sources = {2};
+            s.packets = 40;
+            s.interval = 0.25;  // events from 1.2 s to 10.95 s
+            s.time = 16.0;
+            s.downNode = 1;
+            s.downAt = 4.0;
+            s.downFor = 2.0;
+            s.shutdown = shutdown;
+            const ScenarioResult r = RunScenario(s);
+            const std::string how = shutdown ? "shutdown" : "crash";
+            NS_TEST_EXPECT_MSG_EQ(DeliveredBetween(r, 4.05, 6.0), 0u,
+                                  how << ": nothing passes the relay while it is down");
+            // (its radio stays up and still acknowledges frames at the MAC:
+            // only routing is down, so what is checked is that nothing passes)
+            NS_TEST_EXPECT_MSG_GT(DeliveredBetween(r, 8.0, 1e9), 0u,
+                                  how << ": deliveries resume once it is back");
+        }
+    }
+};
+
+class RetryStopsTest : public TestCase {
+public:
+    RetryStopsTest()
+        : TestCase("adapter: scout retries stop once the queue has dropped every held event") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(2, 500.0);  // the sink is out of reach: no scout is ever answered
+        s.sources = {1};
+        s.packets = 3;  // one in the first scout, two held
+        s.interval = 0.25;
+        s.queueMaxAge = 2.0;  // the two held events age out by 3.6 s
+        s.time = 15.0;
+        const ScenarioResult r = RunScenario(s);
+        NS_TEST_EXPECT_MSG_GT(TxBetween(r, 1, 0.0, 3.0), 0u, "the source scouts while events wait");
+        NS_TEST_EXPECT_MSG_EQ(TxBetween(r, 1, 6.0, 15.0), 0u,
+                              "and stops once its queue holds none");
+    }
+};
+
+class MixedMtuTest : public TestCase {
+public:
+    MixedMtuTest() : TestCase("adapter: a relay with a smaller MTU does not fragment a forager") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(3, 80.0);
+        s.sources = {2};
+        s.relayMtu = 1500;  // the source's is 802.11's 2296
+        s.time = 12.0;
+        s.packetSize = 2000;  // fits at the source, not at the relay
+        const ScenarioResult big = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(big.rxTotal, 0u, "the relay refuses it whole, never in fragments");
+        s.packetSize = 1000;  // fits both
+        const ScenarioResult fits = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(fits.rxTotal, s.packets, "an event that fits every hop is delivered");
     }
 };
 
@@ -557,6 +668,9 @@ public:
         AddTestCase(new EventInScoutTest, Duration::QUICK);
         AddTestCase(new EnergyPortTest, Duration::QUICK);
         AddTestCase(new SinkRestartTest, Duration::QUICK);
+        AddTestCase(new DownRelayTest, Duration::QUICK);
+        AddTestCase(new RetryStopsTest, Duration::QUICK);
+        AddTestCase(new MixedMtuTest, Duration::QUICK);
         AddTestCase(new OversizeEventTest, Duration::QUICK);
         AddTestCase(new DeterminismTest, Duration::QUICK);
     }

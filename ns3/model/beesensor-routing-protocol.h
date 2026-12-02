@@ -99,6 +99,12 @@ private:
     /// The largest event that still fits one frame on every interface, in a
     /// forward scout (the larger of the two wrappings).
     uint32_t MaxEventSize() const;
+    /// The smallest MTU of the node's interfaces (loopback aside).
+    uint32_t MinMtu() const;
+    /// Whether an IP payload of `ipPayload` bytes leaves in one frame on
+    /// every interface: a relay with a smaller MTU than the source refuses to
+    /// forward a forager or rebroadcast a scout that IP would fragment.
+    bool FitsOneFrame(uint32_t ipPayload) const;
     /// The core's energy port: the base's Energy() read on every call, so an
     /// EnergyMetricHook installed after the protocol is still seen.
     class EnergyPort : public swarm::core::IEnergy {

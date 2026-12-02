@@ -124,7 +124,15 @@ void RoutingProtocol::CreateRouter() {
     m_router->setObserver(&Observer());
     m_router->setControlSink([this](const core::Decision& d) {
         if (d.action == RouteAction::Broadcast && d.message) {
-            Broadcast(MakeControlPacket(*d.message));  // a retry scout: no event
+            // A retry scout: no event. It searches for the events still held;
+            // when the queue dropped them all on its own, there is nothing to
+            // search for, and the core learns so (its retries stop).
+            GetDeferredQueue()->Purge();
+            if (GetDeferredQueue()->Size() == 0) {
+                m_router->setQueuedEvents(0);
+                return;
+            }
+            Broadcast(MakeControlPacket(*d.message));
         } else {
             Execute(d, Encode);
         }
@@ -171,18 +179,27 @@ bool RoutingProtocol::SubnetBroadcast(Ipv4Address dst) const {
     return false;
 }
 
-uint32_t RoutingProtocol::MaxEventSize() const {
-    // the larger wrapping: a forward scout's IP and UDP headers, the scout,
-    // then the event's own IP header (a forager adds only its data header)
-    const uint32_t ipHeader = Ipv4Header().GetSerializedSize();
-    const uint32_t wrap = ipHeader + UdpHeader().GetSerializedSize() +
-                          EncodedSize(static_cast<uint8_t>(core::Kind::ForwardScout)) + ipHeader;
+uint32_t RoutingProtocol::MinMtu() const {
     uint32_t mtu = 0;
     for (uint32_t i = 0; i < m_l3->GetNInterfaces(); ++i) {
         if (DynamicCast<LoopbackNetDevice>(m_l3->GetNetDevice(i))) continue;
         const uint32_t m = m_l3->GetMtu(i);
         if (mtu == 0 || m < mtu) mtu = m;
     }
+    return mtu;
+}
+
+bool RoutingProtocol::FitsOneFrame(uint32_t ipPayload) const {
+    return ipPayload + Ipv4Header().GetSerializedSize() <= MinMtu();
+}
+
+uint32_t RoutingProtocol::MaxEventSize() const {
+    // the larger wrapping: a forward scout's IP and UDP headers, the scout,
+    // then the event's own IP header (a forager adds only its data header)
+    const uint32_t ipHeader = Ipv4Header().GetSerializedSize();
+    const uint32_t wrap = ipHeader + UdpHeader().GetSerializedSize() +
+                          EncodedSize(static_cast<uint8_t>(core::Kind::ForwardScout)) + ipHeader;
+    const uint32_t mtu = MinMtu();
     return mtu > wrap ? mtu - wrap : 0;
 }
 
@@ -347,11 +364,13 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         Ipv4Header up = header;
         up.SetPayloadSize(payload->GetSize());
         lcb(payload, up, static_cast<uint32_t>(iif));
-    } else if (d.action == RouteAction::Unicast && d.message) {
+    } else if (d.action == RouteAction::Unicast && d.message && FitsOneFrame(p->GetSize())) {
         SendForager(payload, header, std::get<core::DataHeader>(*d.message),
                     ToIpv4Address(d.nextHop), ucb);
     } else {
-        DropData(payload, header, ecb);  // no forwarding entry for its path
+        // no forwarding entry for its path, or a smaller MTU here than at the
+        // source: a fragmented forager would lose its header past this relay
+        DropData(payload, header, ecb);
     }
     return true;
 }
@@ -382,8 +401,12 @@ void RoutingProtocol::RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address r
             if (d.action == RouteAction::Deliver) {
                 if (c->payload) DeliverScoutEvent(c->payload, receiver);
             } else if (d.action == RouteAction::Broadcast && d.message) {
-                // rebroadcast with the event it carries, if any
-                Broadcast(MakeControlPacket(*d.message, c->payload));
+                // rebroadcast with the event it carries, if any, unless this
+                // node's smaller MTU would fragment it
+                Ptr<Packet> out = MakeControlPacket(*d.message, c->payload);
+                if (FitsOneFrame(out->GetSize() + UdpHeader().GetSerializedSize())) {
+                    Broadcast(out);
+                }
             } else {
                 Execute(d, Encode);
             }
