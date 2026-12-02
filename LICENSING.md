@@ -8,7 +8,8 @@ Licensed per directory, as AntHocNet
 | Path | Licence |
 |------|---------|
 | `core/` | `MIT OR GPL-2.0-only` |
-| everything else (ns-3 modules, docs, data) | `GPL-2.0-only` |
+| `ns3/` (the `beesensor` ns-3 contrib module) | `GPL-2.0-only` |
+| everything else (docs, data) | `GPL-2.0-only` |
 
 <!-- org-sync:begin licence-texts -->
 Texts: [`LICENSE`](LICENSE) (GPL-2.0) and [`LICENSE-MIT`](LICENSE-MIT) (the
