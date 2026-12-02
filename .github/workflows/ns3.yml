@@ -7,10 +7,12 @@ name: ns-3
 # supports), on the swarm-adapter-ns3 release built on the swarm-core release
 # swarm-core.lock names, with the org quality gates: strict warnings, coverage
 # (report-only, to Codecov), SonarQube Cloud, clang-format and licence headers.
+# routing-bench (swarm-routing/sim-tools) is built beside it so the harness arm
+# (ns3/helper/beesensor-bench-arms.cc) compiles and runs the delivery smoke.
 #
 # core/ also builds alone against the same swarm-core release, from its vcpkg
 # port (core.yml; swarm-routing/.github#489). `dependencies` names releases;
-# `canary-dependencies` builds on swarm-adapter-ns3 `main` in one non-blocking
+# `canary-dependencies` builds on the dependencies' `main` in one non-blocking
 # leg on push, schedule and dispatch, never on a PR (AGENTS.md, "The ns-3
 # canary"; swarm-routing/.github#411). The `swarm-core / pin` check keeps the
 # tag below and core-deps on the lock's release.
@@ -54,8 +56,10 @@ jobs:
       # non-blocking canary leg, outside PRs (swarm-routing/.github#411)
       dependencies: |
         swarm-core=swarm-routing/swarm-adapter-ns3@v2.2.3
+        routing-bench=swarm-routing/sim-tools@v1.2.0:ns3/routing-bench
       canary-dependencies: |
         swarm-core=swarm-routing/swarm-adapter-ns3@main
+        routing-bench=swarm-routing/sim-tools@main:ns3/routing-bench
       ns3-versions: ${{ inputs.ns3-versions || '["latest"]' }}
       profiles: ${{ inputs.ns3-versions != '' && inputs.profiles || '["debug", "sanitized"]' }}
       # Automatic legs build in ns3-protocol-dev: swarm-core prebuilt at the
@@ -66,6 +70,10 @@ jobs:
       strict-warnings: ${{ inputs.ns3-versions == '' }}
       coverage: ${{ inputs.ns3-versions == '' }}
       sonar: ${{ inputs.ns3-versions == '' }}
+      # The delivery smoke through the harness: converge mode (every flow to
+      # node 0, BeeSensor's sink; golden rule 13) on a static field (pause
+      # past the run's end). The arm refuses a run without --sink.
+      run: routing-compare --nNodes=20 --time=30 --runs=1 --sink=0 --pause=1000 --protocols=beesensor
       # a fixed seed gives byte-identical output (org rule 5): the example, run twice
       determinism: beesensor-example --seed={seed}
       dual-roots: 'core/'
