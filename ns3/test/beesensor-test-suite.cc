@@ -15,6 +15,8 @@
 #include "ns3/beesensor-routing-protocol.h"
 #include "ns3/double.h"
 #include "ns3/inet-socket-address.h"
+#include "ns3/ipv4-header.h"
+#include "ns3/ipv4-l3-protocol.h"
 #include "ns3/internet-stack-helper.h"
 #include "ns3/ipv4-address-helper.h"
 #include "ns3/mobility-helper.h"
@@ -276,8 +278,10 @@ struct Scenario {
     int32_t downNode = -1;  ///< >= 0: this node goes down at downAt, up downFor later
     double downAt = 0;
     double downFor = 1.0;
-    bool shutdown = false;   ///< down by Shutdown(), else by Crash()
-    uint32_t relayMtu = 0;   ///< > 0: node 1's device MTU
+    bool shutdown = false;  ///< down by Shutdown(), else by Crash()
+    uint32_t relayMtu = 0;  ///< > 0: node 1's device MTU
+    uint32_t lateSize = 0;  ///< > 0: each source also sends lateSize-byte events from lateAt
+    double lateAt = 0;
     double queueMaxAge = 0;  ///< > 0: every node's deferred-queue MaxAge (s)
     double range = 100.0;
 };
@@ -290,6 +294,8 @@ struct ScenarioResult {
     std::vector<double> batteries;           ///< the energy sources' own fraction (battery only)
     std::string trace;                       ///< every delivery: time, source, size
     std::vector<std::vector<int64_t>> txAt;  ///< each node's frame transmissions (ns)
+    uint32_t relayFragments = 0;             ///< IPv4 fragments node 1 sent
+    uint32_t relayDatagrams = 0;             ///< IPv4 datagrams node 1 sent, whole or fragment
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -383,6 +389,11 @@ ScenarioResult RunScenario(const Scenario& s) {
         client.SetAttribute("PacketSize", UintegerValue(s.packetSize));
         ApplicationContainer c = client.Install(n.Get(i));
         c.Start(Seconds(1.0 + 0.1 * i));
+        if (s.lateSize > 0) {
+            client.SetAttribute("PacketSize", UintegerValue(s.lateSize));
+            ApplicationContainer late = client.Install(n.Get(i));
+            late.Start(Seconds(s.lateAt));
+        }
     }
 
     if (s.downNode >= 0) {
@@ -398,6 +409,19 @@ ScenarioResult RunScenario(const Scenario& s) {
             n.Get(i)->GetObject<RoutingProtocol>()->GetDeferredQueue()->SetAttribute(
                 "MaxAge", TimeValue(Seconds(s.queueMaxAge)));
         }
+    }
+    if (n.GetN() > 1) {
+        // what the relay's IP layer sends, a fragment told by its header
+        n.Get(1)->GetObject<Ipv4L3Protocol>()->TraceConnectWithoutContext(
+            "Tx", Callback<void, Ptr<const Packet>, Ptr<Ipv4>, uint32_t>(
+                      [&r](Ptr<const Packet> p, Ptr<Ipv4>, uint32_t) {
+                          Ipv4Header ip;
+                          p->PeekHeader(ip);
+                          ++r.relayDatagrams;
+                          if (!ip.IsLastFragment() || ip.GetFragmentOffset() != 0) {
+                              ++r.relayFragments;
+                          }
+                      }));
     }
     r.txAt.resize(n.GetN());
     for (uint32_t i = 0; i < n.GetN(); ++i) {
@@ -431,6 +455,19 @@ uint32_t DeliveredBetween(const ScenarioResult& r, double from, double to) {
     uint32_t size = 0;
     while (in >> ns >> src >> size) {
         if (ns >= from * 1e9 && ns < to * 1e9) ++n;
+    }
+    return n;
+}
+
+/// Deliveries at the sink of `size`-byte events.
+uint32_t Delivered(const ScenarioResult& r, uint32_t size) {
+    uint32_t n = 0;
+    std::istringstream in(r.trace);
+    int64_t ns = 0;
+    uint32_t src = 0;
+    uint32_t got = 0;
+    while (in >> ns >> src >> got) {
+        if (got == size) ++n;
     }
     return n;
 }
@@ -604,10 +641,26 @@ private:
         s.sources = {2};
         s.relayMtu = 1500;  // the source's is 802.11's 2296
         s.time = 12.0;
-        s.packetSize = 2000;  // fits at the source, not at the relay
-        const ScenarioResult big = RunScenario(s);
-        NS_TEST_EXPECT_MSG_EQ(big.rxTotal, 0u, "the relay refuses it whole, never in fragments");
-        s.packetSize = 1000;  // fits both
+        // a forward scout: the first event is a 2000-byte one, with no path
+        // yet; it fits the source's MTU, not the relay's
+        s.packetSize = 2000;
+        const ScenarioResult scout = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(scout.rxTotal, 0u, "the relay does not rebroadcast the scout");
+        NS_TEST_EXPECT_MSG_EQ(scout.relayFragments, 0u, "and sends no fragment of it");
+        // foragers: small events open and use the path first, then
+        // 2000-byte ones follow on it
+        s.packetSize = 100;
+        s.lateSize = 2000;
+        s.lateAt = 4.0;  // the small ones run 1.2 s to 5.7 s: the path is up
+        const ScenarioResult foragers = RunScenario(s);
+        NS_TEST_EXPECT_MSG_EQ(Delivered(foragers, 100), s.packets, "the small events pass");
+        NS_TEST_EXPECT_MSG_EQ(Delivered(foragers, 2000), 0u,
+                              "the large ones on the same path are refused at the relay");
+        NS_TEST_EXPECT_MSG_GT(foragers.relayDatagrams, 0u, "the relay did forward foragers");
+        NS_TEST_EXPECT_MSG_EQ(foragers.relayFragments, 0u, "and never a fragment");
+        // the control: 1000 bytes fit every hop
+        s.packetSize = 1000;
+        s.lateSize = 0;
         const ScenarioResult fits = RunScenario(s);
         NS_TEST_EXPECT_MSG_EQ(fits.rxTotal, s.packets, "an event that fits every hop is delivered");
     }
