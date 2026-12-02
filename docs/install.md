@@ -3,14 +3,15 @@
 BeeSensor is a v0 from public secondary sources (no claim of paper fidelity,
 [`docs/fidelity.md`](fidelity.md)) and has **no release yet**. What you can
 install today is `core/`, the simulator-free C++ library (CMake package
-`beesensor-core`). The ns-3 module is planned; no OMNeT++ support exists.
+`beesensor-core`). The ns-3 module (`ns3/`) is being built and has no
+release; no OMNeT++ support exists.
 
 ## Supported platforms
 
 | Part | Platform | Compiler, C++ standard | CMake | Simulator |
 |------|----------|------------------------|-------|-----------|
 | `core/` | Linux x64 (Ubuntu 24.04, as CI; the commands below were run there with GCC 13.3) | GCC 13 / Clang 18, C++23 | 3.28 | none |
-| ns-3 module | not built yet | | | |
+| ns-3 module | the `ns3-dev` image (ns-3 3.49, as CI) | its GCC, C++23 | its own | ns-3 3.49 on swarm-adapter-ns3 v2.2.3 |
 
 ## Linux through vcpkg (manifest mode)
 
@@ -102,9 +103,15 @@ The version printed is `.cz.toml`'s (`0.0.0` until the first release). Before
 
 ## ns-3
 
-Planned: the ns-3 module (`ns3/`, contrib module `beesensor`) does not exist
-yet, so there is nothing to install. This section gets one subsection per
-ns-3 release once it does.
+The contrib module `beesensor` (`ns3/`) builds into an ns-3 tree next to
+swarm-adapter-ns3's `swarm-core`; it has no release yet. In the `ns3-dev`
+image, as `make build` runs it:
+
+```bash
+ns3-build-contrib --test swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
+```
+
+This section gets one subsection per ns-3 release once a release supports one.
 
 ## OMNeT++
 

@@ -17,18 +17,33 @@ BUILD_ARGS ?=
 # check's dependency, and core-test's swarm-core when no vcpkg is given.
 SWARM_CORE_SRC ?= $(HOME)/.cache/swarm-routing/swarm-core
 SWARM_CORE_REF ?= v2.2.1
+# The ns-3 module swarm-core: swarm-routing/swarm-adapter-ns3 at the tag ns3.yml's
+# `dependencies:` pins (read from it, so the two never drift).
+SWARM_ADAPTER_REF ?= $(shell sed -nE 's#^[[:space:]]*swarm-core=swarm-routing/swarm-adapter-ns3@(v[^[:space:]]+)[[:space:]]*$$#\1#p' .github/workflows/ns3.yml | head -1)
+# A checkout of it for the ns-3 build: cloned at SWARM_ADAPTER_REF when missing; point it
+# at another checkout to build on that (a warning says when it is not at the tag).
+SWARM_ADAPTER_NS3 ?= $(abspath $(CURDIR)/../swarm-adapter-ns3)
+NS3_RUN = docker run --rm -v "$(CURDIR):/src/beesensor:ro" -v "$(SWARM_ADAPTER_NS3):/src/swarm-adapter-ns3:ro" $(NS3_IMAGE) \
+	ns3-build-contrib --strict-warnings --quality-modules beesensor
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint format check clean shell ci headers core-test swarm-core
+.PHONY: help build test lint format check clean shell ci headers core-test swarm-core swarm-adapter
 
 help: ## list the targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_-]+:.*## /{printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-build: ## build what this repo ships
-	if [ -d ns3 ]; then docker run --rm -v "$(CURDIR):/src:ro" $(NS3_IMAGE) ns3-build-contrib beesensor=/src/ns3; else echo "make build: no ns3/ module yet"; fi
+build: swarm-adapter ## build what this repo ships: the ns-3 module beesensor (ns3/, with core/)
+	$(NS3_RUN) swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
 
-test: core-test ## the fast tests CI runs on every PR
-	if [ -d ns3 ]; then docker run --rm -v "$(CURDIR):/src:ro" $(NS3_IMAGE) ns3-build-contrib --test beesensor=/src/ns3; else echo "make test: no ns3/ module yet"; fi
+test: core-test swarm-adapter ## the fast tests CI runs on every PR: core/ alone, then the beesensor suite
+	$(NS3_RUN) --test swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
+
+swarm-adapter:  # swarm-adapter-ns3 at SWARM_ADAPTER_REF in SWARM_ADAPTER_NS3, for the ns-3 build
+	@[ -e "$(SWARM_ADAPTER_NS3)" ] || { [ -n "$(SWARM_ADAPTER_REF)" ] || { echo "make: no swarm-adapter-ns3 tag in .github/workflows/ns3.yml dependencies: (pass SWARM_ADAPTER_REF=<tag> or SWARM_ADAPTER_NS3=<checkout>)" >&2; exit 2; }; \
+	  git -c advice.detachedHead=false clone -q --depth 1 --branch "$(SWARM_ADAPTER_REF)" https://github.com/swarm-routing/swarm-adapter-ns3 "$(SWARM_ADAPTER_NS3)"; }
+	@tag=$$(git -C "$(SWARM_ADAPTER_NS3)" rev-parse -q --verify "refs/tags/$(SWARM_ADAPTER_REF)^{commit}" 2>/dev/null); \
+	  [ -n "$$tag" ] && [ "$$tag" = "$$(git -C "$(SWARM_ADAPTER_NS3)" rev-parse HEAD 2>/dev/null)" ] || \
+	  echo "make: $(SWARM_ADAPTER_NS3) is not at swarm-adapter-ns3 $(SWARM_ADAPTER_REF), the tag CI builds on" >&2
 
 # The org .clang-format unless this repo ships its own, as CI's format check.
 CLANG_STYLE = $(if $(wildcard .clang-format),file,file:$(ORG_DIR)/.clang-format)

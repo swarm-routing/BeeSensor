@@ -16,7 +16,9 @@ git clone https://github.com/swarm-routing/BeeSensor.git
 cd BeeSensor
 ```
 
-No submodules or sibling checkouts are needed.
+No submodules. The ns-3 build needs swarm-routing/swarm-adapter-ns3 beside this
+checkout (`../swarm-adapter-ns3`) at the tag `.github/workflows/ns3.yml` names;
+`make build` and `make test` clone it there when it is missing.
 
 ## Dependencies
 
@@ -25,7 +27,11 @@ None yet. `make check` fetches swarm-routing/.github's tooling into
 
 ## Build
 
-Nothing to build yet: `make build` and `make test` say `no ns3/ module yet` until `ns3/` exists.
+`make build` builds the ns-3 contrib module `beesensor` (`ns3/`, which compiles
+`core/` as well) in the `ns3-dev` image, on swarm-adapter-ns3; `make test` runs
+`core/`'s tests alone (`make core-test`), then the `beesensor` ns-3 suite (the
+core's tests as ns-3 test cases, and the packet codec's roundtrip and fuzz).
+Both need Docker.
 
 ## Test
 
@@ -54,6 +60,7 @@ headers: `make headers`, the org's `check-headers` gate.
 
 | Workflow | What it checks | Required |
 | --- | --- | --- |
+| `ns3.yml` | `ns3/` in `ns3-dev` (debug, sanitized), strict warnings, clang-format, coverage | not yet (added through `[settings]` once green on `main`) |
 | `org-sync.yml` | the org-managed files match the pinned templates | yes (`check / org-sync`) |
 | `licence.yml` | SPDX headers and the licence texts | yes (`headers / licence`) |
 | `pr-title.yml` | the PR title is a lowercase Conventional Commit | yes (`title / title`) |

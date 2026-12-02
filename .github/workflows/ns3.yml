@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+name: ns-3
+
+# The `beesensor` contrib module (ns3/, which compiles core/ as well) in
+# ghcr.io/swarm-routing/ns3-dev (debug and sanitized, the release ns-3
+# supports), on the swarm-adapter-ns3 release built on the swarm-core release
+# swarm-core.lock names, with the org quality gates: strict warnings, coverage
+# (report-only, to Codecov), SonarQube Cloud, clang-format and licence headers.
+#
+# core/ also builds alone against the same swarm-core release, from its vcpkg
+# port (core.yml; swarm-routing/.github#489). `dependencies` names releases;
+# `canary-dependencies` builds on swarm-adapter-ns3 `main` in one non-blocking
+# leg on push, schedule and dispatch, never on a PR (AGENTS.md, "The ns-3
+# canary"; swarm-routing/.github#411). The `swarm-core / pin` check keeps the
+# tag below and core-deps on the lock's release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:  # the merge queue runs the required checks on each group (swarm-routing/.github#130)
+  schedule:
+    - cron: '41 4 * * 2'  # weekly: the canary leg on a quiet main
+  workflow_dispatch:
+    inputs:
+      ns3-versions:
+        description: 'On demand: JSON list of older ns-3 releases (3.42+), e.g. ["3.48"]'
+        default: ''
+      profiles:
+        description: 'On demand: image profiles. Older releases have a debug image; a sanitized one only where it was built on request (e.g. 3.48). Never optimized: CI runs debug or sanitized only'
+        type: choice
+        options:
+          - '["debug"]'
+          - '["sanitized"]'
+          - '["debug", "sanitized"]'
+        default: '["debug"]'
+
+permissions:
+  contents: read
+  packages: read
+
+# A newer push to the same pull request cancels this run (swarm-routing/.github#505):
+# runners are shared by the whole org. Pushes, merge groups and dispatches run to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: swarm-routing/.github/.github/workflows/reusable-ns3-ci.yml@d1b5d1408587aec0fe47a47409dbdc97e0ad0fa6 # main@2026-11-30
+    with:
+      modules: beesensor=ns3
+      # released versions (swarm-routing/ns3-swarm-core#134); the moving ref in the
+      # non-blocking canary leg, outside PRs (swarm-routing/.github#411)
+      dependencies: |
+        swarm-core=swarm-routing/swarm-adapter-ns3@v2.2.3
+      canary-dependencies: |
+        swarm-core=swarm-routing/swarm-adapter-ns3@main
+      ns3-versions: ${{ inputs.ns3-versions || '["latest"]' }}
+      profiles: ${{ inputs.ns3-versions != '' && inputs.profiles || '["debug", "sanitized"]' }}
+      # Automatic legs build in ns3-protocol-dev: swarm-core prebuilt at the
+      # release above, so only this module compiles
+      # (swarm-routing/sim-containers#256); on-demand older releases keep ns3-dev.
+      protocol-image: ${{ inputs.ns3-versions == '' }}
+      # Older images may predate these options: automatic `latest` legs only.
+      strict-warnings: ${{ inputs.ns3-versions == '' }}
+      coverage: ${{ inputs.ns3-versions == '' }}
+      sonar: ${{ inputs.ns3-versions == '' }}
+      dual-roots: 'core/'
+      core-roots: 'core/'
+      core-deps: swarm-routing/swarm-core@0cdb853111fbbc00b8217ed0f67c82549ad197c7:core
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # The coverage report of the `ci` job to Codecov (report-only; GitHub OIDC).
+  codecov:
+    needs: ci
+    if: inputs.ns3-versions == ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@d1b5d1408587aec0fe47a47409dbdc97e0ad0fa6 # main@2026-11-30
