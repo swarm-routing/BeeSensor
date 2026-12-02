@@ -374,4 +374,59 @@ void TestForgMeasuredFromLastReturn(Checker& c) {
              "with no return for FORG while foragers are out, the path is removed");
 }
 
+void TestTimersFireOnARoundingScheduler(Checker& c) {
+    // ns-3 keeps time in integer nanoseconds (#92): a timer can fire a
+    // fraction of a nanosecond before the double deadline the core computed.
+    constexpr Time kNs = 1e-9;
+    int swarmOverruns = 0;
+    int swarmsMissing = 0;
+    int retryOverruns = 0;
+    int retriesMissing = 0;
+    for (int i = 0; i < 2000; ++i) {
+        // arrival times on the nanosecond grid, as a simulator's clock reads
+        const Time t = std::round((1.0 + i * 0.001234567) / kNs) / 1e9;
+        for (const Time wait : {0.5, 0.3, 0.7, 0.1}) {
+            // the sink: one forager waits sinkSwarmWait for its swarm
+            Config config;
+            config.sinkSwarmWait = wait;
+            Solo s(true, config);
+            s.timers.quantum = kNs;
+            s.timers.runLimit = 50;
+            std::vector<Decision> sent;
+            s.router.setControlSink([&](const Decision& d) { sent.push_back(d); });
+            s.clock.t = t;
+            auto out = s.router.onForwardScout(ForwardScout{1, 0, 2, kEnergyUnset}, 5);
+            if (out.size() < 2 || !out[1].message) continue;
+            const auto& b = std::get<BackwardScout>(*out[1].message);
+            DataHeader h{0, b.sink, b.pathId, 2, kEnergyUnset};
+            s.router.onData(h, 5);
+            s.timers.advance(t + 1.0);
+            if (s.timers.overran) ++swarmOverruns;
+            if (sent.size() != 1) ++swarmsMissing;
+        }
+        {
+            // the source: an event waits, the forward scout is retried
+            Solo s;
+            s.timers.quantum = kNs;
+            s.timers.runLimit = 50;
+            std::vector<Decision> sent;
+            s.router.setControlSink([&](const Decision& d) { sent.push_back(d); });
+            s.clock.t = t;
+            s.router.onEvent();  // the scout, carrying this event
+            s.router.onEvent();  // waits
+            s.timers.advance(t + Config{}.scoutTimeout + 0.5);
+            if (s.timers.overran) ++retryOverruns;
+            if (sent.size() != 1) ++retriesMissing;
+        }
+    }
+    c.expect(swarmOverruns == 0, "the swarm timer never re-fires without the clock moving (" +
+                                     std::to_string(swarmOverruns) + " livelocks)");
+    c.expect(swarmsMissing == 0,
+             "every waiting forager leaves in its swarm (" + std::to_string(swarmsMissing) + ")");
+    c.expect(retryOverruns == 0, "the retry timer never re-fires without the clock moving (" +
+                                     std::to_string(retryOverruns) + " livelocks)");
+    c.expect(retriesMissing == 0,
+             "the retry scout leaves after the timeout (" + std::to_string(retriesMissing) + ")");
+}
+
 }  // namespace beesensor::core::test

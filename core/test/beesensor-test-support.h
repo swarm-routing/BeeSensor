@@ -51,14 +51,14 @@ class FakeTimers : public swarm::core::ITimerScheduler {
 public:
     explicit FakeTimers(FakeClock& clock) : clock_(clock) {}
     void schedule(Time delay, std::function<void()> callback) override {
-        pending_.emplace(clock_.t + delay, Entry{swarm::core::kNoTimer, std::move(callback)});
+        pending_.emplace(deadline(delay), Entry{swarm::core::kNoTimer, std::move(callback)});
     }
     swarm::core::TimerHandle scheduleCancellable(Time delay,
                                                  std::function<void()> callback) override {
         // without cancellation: swarm-core's default contract (schedule, kNoTimer)
         if (!cancellable) return ITimerScheduler::scheduleCancellable(delay, std::move(callback));
         const swarm::core::TimerHandle h = ++lastHandle_;
-        pending_.emplace(clock_.t + delay, Entry{h, std::move(callback)});
+        pending_.emplace(deadline(delay), Entry{h, std::move(callback)});
         return h;
     }
     void cancel(swarm::core::TimerHandle timer) override {
@@ -69,9 +69,21 @@ public:
     std::size_t pending() const { return pending_.size(); }
     /// False: behave as a scheduler that implements only schedule().
     bool cancellable = true;
+    /// Above 0: delays are rounded to this grid, as a simulator that keeps
+    /// time in integer ticks does (ns-3: nanoseconds, #92).
+    Time quantum = 0;
+    /// Timers one advance() may run before it gives up (a livelock guard).
+    std::size_t runLimit = 100000;
+    /// Set when advance() stopped at runLimit.
+    bool overran = false;
     /// Runs every timer due by `until`, in deadline order, moving the clock.
     void advance(Time until) {
+        std::size_t runs = 0;
         while (!pending_.empty() && pending_.begin()->first <= until) {
+            if (++runs > runLimit) {
+                overran = true;
+                return;
+            }
             auto node = pending_.extract(pending_.begin());
             clock_.t = node.key();
             node.mapped().callback();
@@ -80,6 +92,14 @@ public:
     }
 
 private:
+    /// As ns-3 computes it with a quantum: now and the delay each rounded to
+    /// whole ticks, added, and read back in seconds (Time::GetSeconds).
+    Time deadline(Time delay) const {
+        if (quantum <= 0) return clock_.t + delay;
+        const double perSecond = std::round(1.0 / quantum);
+        return (std::round(clock_.t * perSecond) + std::round(delay * perSecond)) / perSecond;
+    }
+
     struct Entry {
         swarm::core::TimerHandle handle = swarm::core::kNoTimer;
         std::function<void()> callback;
