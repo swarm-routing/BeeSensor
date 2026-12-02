@@ -44,7 +44,19 @@ make check
 
 ## Run
 
-Nothing runs yet.
+`ns3/examples/beesensor-example.cc`: a static grid of sensors on 802.11b,
+each on a battery, every node but the sink sending a small UDP reading to
+the sink at node 0. It prints one `##FLOW##` line per source and a
+`##TOTAL##` line (PDR, sources holding a path, the lowest battery); a fixed
+`--seed` gives byte-identical output (CI's determinism leg runs it twice).
+In the `ns3-dev` image, after `make build`'s `ns3-build-contrib`:
+
+```bash
+./ns3 run "beesensor-example --seed=1 --side=4 --time=60"
+```
+
+The benchmark scenario is sim-tools' WSN convergecast family (AGENTS.md
+rule 13); the example only shows the module working.
 
 ## Docker and dev containers
 

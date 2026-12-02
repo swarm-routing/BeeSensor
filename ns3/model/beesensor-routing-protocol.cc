@@ -1,0 +1,344 @@
+// Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+// SPDX-License-Identifier: GPL-2.0-only
+#include "beesensor-routing-protocol.h"
+
+#include "beesensor-header.h"
+#include "beesensor-router.h"
+
+#include "ns3/boolean.h"
+#include "ns3/log.h"
+#include "ns3/nstime.h"
+#include "ns3/loopback-net-device.h"
+#include "ns3/socket.h"
+#include "ns3/udp-header.h"
+
+#include <array>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace ns3 {
+namespace beesensor {
+
+NS_LOG_COMPONENT_DEFINE("BeeSensorRoutingProtocol");
+NS_OBJECT_ENSURE_REGISTERED(RoutingProtocol);
+
+namespace {
+
+constexpr uint8_t kUdpProtocol = 17;
+using swarm::core::RouteAction;
+
+// A forager starts with the core's version and kind bytes (01 04); a control
+// datagram with its UDP ports. Read as a UDP source port, a forager's front is
+// 0x0104, so the two never meet while the control port differs from it.
+static_assert(RoutingProtocol::kBeeSensorPort !=
+              ((core::kWireVersion << 8) | static_cast<uint8_t>(core::Kind::Data)));
+
+Ptr<Packet> Encode(const core::Message& m) {
+    return MakeControlPacket(m);
+}
+
+/// The core's control kinds, named for the observer's readers.
+const std::array<swarm::core::KindName, 4>& KindNames() {
+    static const std::array<swarm::core::KindName, 4> names = [] {
+        std::array<swarm::core::KindName, 4> n{};
+        for (uint8_t k = 1; k <= 4; ++k) {
+            n[k - 1] = {k, core::kindName(k)};
+        }
+        return n;
+    }();
+    return names;
+}
+
+}  // namespace
+
+TypeId RoutingProtocol::GetTypeId() {
+    static TypeId tid =
+        TypeId("ns3::beesensor::RoutingProtocol")
+            .SetParent<SwarmRoutingBase>()
+            .SetGroupName("BeeSensor")
+            .AddConstructor<RoutingProtocol>()
+            .AddAttribute("Sink",
+                          "This node is a sink: it answers forward scouts and takes the events "
+                          "and foragers that reach it. Read at initialization.",
+                          BooleanValue(false), MakeBooleanAccessor(&RoutingProtocol::m_sink),
+                          MakeBooleanChecker())
+            .AddAttribute("BroadcastJitter",
+                          "Every forward-scout broadcast waits a uniform time in [0, this], so "
+                          "relays hidden from each other do not rebroadcast a scout at once and "
+                          "collide (docs/fidelity.md, Parameters: forward-scout broadcast jitter).",
+                          TimeValue(MilliSeconds(10)),
+                          MakeTimeAccessor(&RoutingProtocol::m_broadcastJitter),
+                          MakeTimeChecker(Seconds(0)));
+    SwarmRoutingBase::SetKindNames(tid, KindNames());
+    return tid;
+}
+
+RoutingProtocol::RoutingProtocol() = default;
+
+RoutingProtocol::~RoutingProtocol() = default;
+
+double RoutingProtocol::EnergyPort::residualEnergyFraction() const {
+    return m_owner.Energy().residualEnergyFraction();
+}
+
+void RoutingProtocol::SetIpv4(Ptr<Ipv4> ipv4) {
+    m_l3 = DynamicCast<Ipv4L3Protocol>(ipv4);
+    SwarmRoutingBase::SetIpv4(ipv4);
+}
+
+void RoutingProtocol::DoInitialize() {
+    // The interfaces are up by now (addresses are assigned before the
+    // simulation starts), so the node's address is known. The protocol
+    // constants are core::Config's defaults, each sourced in docs/fidelity.md.
+    m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, core::Config{},
+                                              m_clock, Rng(), Timers(), &m_energy);
+    m_router->setObserver(&Observer());
+    m_router->setControlSink([this](const core::Decision& d) {
+        if (d.action == RouteAction::Broadcast && d.message) {
+            Broadcast(MakeControlPacket(*d.message));  // a retry scout: no event
+        } else {
+            Execute(d, Encode);
+        }
+    });
+    m_router->setRouteReady([this] { Resume(); });
+    SwarmRoutingBase::DoInitialize();
+}
+
+void RoutingProtocol::DoDispose() {
+    // The base cancels the core's pending timers first; then the router goes.
+    SwarmRoutingBase::DoDispose();
+    m_router.reset();
+    m_l3 = nullptr;
+    m_lcb = LocalDeliverCallback();
+    m_deferred.clear();
+}
+
+uint32_t RoutingProtocol::Paths() const {
+    return m_router ? static_cast<uint32_t>(m_router->paths().size()) : 0;
+}
+
+bool RoutingProtocol::Searching() const {
+    return m_router && m_router->searching();
+}
+
+Ipv4Address RoutingProtocol::SelectNextHop(Ipv4Address /*dst*/, Ipv4Address /*src*/,
+                                           Ipv4Address /*prev*/, Ptr<const Packet> /*p*/) {
+    // No next hop in RouteOutput: the core decides per event, with the
+    // transport header on. The base sends the packet through the loopback
+    // device to RouteInput, which originates it.
+    return Ipv4Address();
+}
+
+void RoutingProtocol::StartDiscovery(Ipv4Address /*dst*/) {
+    // The core already decided: onEvent queued the event and keeps its
+    // forward scout going (retried on its timer); RouteReady releases it.
+}
+
+bool RoutingProtocol::SubnetBroadcast(Ipv4Address dst) const {
+    for (uint32_t i = 0; i < m_l3->GetNInterfaces(); ++i) {
+        for (uint32_t j = 0; j < m_l3->GetNAddresses(i); ++j) {
+            if (m_l3->GetAddress(i, j).GetBroadcast() == dst) return true;
+        }
+    }
+    return false;
+}
+
+void RoutingProtocol::Broadcast(Ptr<Packet> p) {
+    // through the core's timer port: the base cancels what is pending at
+    // dispose, and the draw comes from the seeded stream (org rule 5)
+    const double jitter = m_broadcastJitter.GetSeconds() * Rng().uniform();
+    Timers().schedule(jitter, [this, p] { BroadcastControl(p); });
+}
+
+void RoutingProtocol::SendForager(Ptr<const Packet> payload, const Ipv4Header& header,
+                                  const core::DataHeader& h, Ipv4Address next,
+                                  const UnicastForwardCallback& ucb) {
+    Ptr<Packet> q = AddDataHeader(payload, h);
+    Ipv4Header out = header;
+    out.SetPayloadSize(q->GetSize());
+    ForwardData(q, out, next, ucb);
+}
+
+void RoutingProtocol::DropData(Ptr<const Packet> payload, const Ipv4Header& header,
+                               const ErrorCallback& ecb) {
+    if (ecb.IsNull()) return;
+    Ipv4Header out = header;
+    out.SetPayloadSize(payload->GetSize());
+    ecb(payload, out, Socket::ERROR_NOROUTETOHOST);
+}
+
+RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const Ipv4Header& header,
+                                                    const UnicastForwardCallback& ucb,
+                                                    const ErrorCallback& ecb) {
+    if (header.GetProtocol() != kUdpProtocol) {
+        // BeeSensor carries the sensors' events (UDP); nothing else rides it.
+        DropData(p, header, ecb);
+        return Outcome::Dropped;
+    }
+    const core::Decision d = m_router->onEvent().decision;
+    NS_LOG_DEBUG("event for " << header.GetDestination() << ": action "
+                              << static_cast<int>(d.action) << " next "
+                              << ToIpv4Address(d.nextHop));
+    switch (d.action) {
+    case RouteAction::Unicast:
+        SendForager(p, header, std::get<core::DataHeader>(*d.message), ToIpv4Address(d.nextHop),
+                    ucb);
+        return Outcome::Sent;
+    case RouteAction::Broadcast: {
+        // the event rides in the forward scout: its IP header, then its payload
+        Ptr<Packet> event = p->Copy();
+        Ipv4Header h = header;
+        h.SetPayloadSize(p->GetSize());
+        event->AddHeader(h);
+        Broadcast(MakeControlPacket(*d.message, event));
+        return Outcome::Sent;
+    }
+    case RouteAction::Queue:
+        m_deferred.insert(header.GetDestination());
+        return Outcome::Queued;
+    default:
+        DropData(p, header, ecb);  // the event cache is full
+        return Outcome::Dropped;
+    }
+}
+
+void RoutingProtocol::Resume() {
+    // Every held event, oldest first per destination, offered to onEvent
+    // again: sent, held again (keeping its first enqueue time) or dropped.
+    std::set<Ipv4Address> dsts;
+    dsts.swap(m_deferred);
+    for (const Ipv4Address dst : dsts) {
+        std::vector<DeferredPacket> again;
+        for (DeferredPacket& e : GetDeferredQueue()->Release(dst)) {
+            if (!m_router) return;
+            switch (Originate(e.packet, e.header, e.ucb, e.ecb)) {
+            case Outcome::Sent:
+                GetDeferredQueue()->NoteForwarded(e);
+                break;
+            case Outcome::Queued:
+                again.push_back(std::move(e));
+                break;
+            case Outcome::Dropped:
+                break;
+            }
+        }
+        if (!again.empty()) {
+            m_deferred.insert(dst);
+            GetDeferredQueue()->Requeue(std::move(again));
+        }
+    }
+}
+
+bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
+                                 Ptr<const NetDevice> idev, const UnicastForwardCallback& ucb,
+                                 const MulticastForwardCallback& mcb,
+                                 const LocalDeliverCallback& lcb, const ErrorCallback& ecb) {
+    // The stack's local delivery, kept for the events forward scouts carry:
+    // they arrive on the control socket, where no callback comes with them.
+    // Every packet a node receives passes here first, the scout included.
+    if (!lcb.IsNull()) m_lcb = lcb;
+    const Ipv4Address dst = header.GetDestination();
+    bool control = false;
+    if (header.GetProtocol() == kUdpProtocol) {
+        // A control datagram leaves a socket bound to kBeeSensorPort, so both
+        // its ports are; a forager starts with the core's header instead.
+        UdpHeader udp;
+        control = p->GetSize() >= udp.GetSerializedSize() && p->PeekHeader(udp) != 0 &&
+                  udp.GetSourcePort() == kBeeSensorPort &&
+                  udp.GetDestinationPort() == kBeeSensorPort;
+    }
+    // Control, broadcast (limited or subnet-directed) and multicast are the
+    // base's: only unicast data is an event or a forager.
+    if (!m_router || !m_l3 || !idev || control || dst.IsBroadcast() || dst.IsMulticast() ||
+        SubnetBroadcast(dst)) {
+        return SwarmRoutingBase::RouteInput(p, header, idev, ucb, mcb, lcb, ecb);
+    }
+    const int32_t iif = m_l3->GetInterfaceForDevice(idev);
+    const bool local = m_l3->IsDestinationAddress(dst, iif);
+    if (DynamicCast<const LoopbackNetDevice>(idev)) {
+        if (local) {
+            return SwarmRoutingBase::RouteInput(p, header, idev, ucb, mcb, lcb, ecb);
+        }
+        // This node's own event, sent here by RouteOutput. It leaves through
+        // ucb -> IpForward, which decrements the TTL for a hop no radio
+        // carried: add it back (as the base does).
+        Ipv4Header own = header;
+        own.SetTtl(header.GetTtl() + 1);
+        if (Originate(p, own, ucb, ecb) == Outcome::Queued) {
+            Defer(p, own, ucb, ecb);  // held until RouteReady
+        }
+        return true;
+    }
+    const auto h = PeekDataHeader(p);
+    if (!h) {
+        if (local) return SwarmRoutingBase::RouteInput(p, header, idev, ucb, mcb, lcb, ecb);
+        NS_LOG_DEBUG("a data packet for " << dst << " with no BeeSensor header: dropped");
+        DropData(p, header, ecb);
+        return true;
+    }
+    SwarmPrevHopTag prev;
+    const swarm::core::NodeAddress from =
+        p->PeekPacketTag(prev) ? ToNodeAddress(prev.Get()) : swarm::core::kInvalidAddress;
+    core::DataHeader forager = *h;
+    const core::Decision d = m_router->onData(forager, from);
+    NS_LOG_DEBUG("forager of " << ToIpv4Address(forager.source) << " path " << forager.pathId
+                               << ": action " << static_cast<int>(d.action) << " next "
+                               << ToIpv4Address(d.nextHop));
+    Ptr<Packet> payload = RemoveDataHeader(p);
+    if (d.action == RouteAction::Deliver) {
+        // the sink: the header comes off and the packet goes up
+        if (lcb.IsNull()) return false;
+        Ipv4Header up = header;
+        up.SetPayloadSize(payload->GetSize());
+        lcb(payload, up, static_cast<uint32_t>(iif));
+    } else if (d.action == RouteAction::Unicast && d.message) {
+        SendForager(payload, header, std::get<core::DataHeader>(*d.message),
+                    ToIpv4Address(d.nextHop), ucb);
+    } else {
+        DropData(payload, header, ecb);  // no forwarding entry for its path
+    }
+    return true;
+}
+
+void RoutingProtocol::DeliverScoutEvent(Ptr<const Packet> event, Ipv4Address receiver) {
+    Ptr<Packet> q = event->Copy();
+    Ipv4Header h;
+    if (q->GetSize() < h.GetSerializedSize() || q->RemoveHeader(h) == 0 ||
+        h.GetPayloadSize() != q->GetSize()) {
+        NS_LOG_DEBUG("a forward scout's event is malformed: dropped");
+        return;
+    }
+    const int32_t iif = m_l3->GetInterfaceForAddress(receiver);
+    if (iif < 0 || m_lcb.IsNull()) return;
+    m_lcb(q, h, static_cast<uint32_t>(iif));
+}
+
+void RoutingProtocol::RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address receiver) {
+    if (!m_router) return;
+    const auto c = DecodeControlPacket(p);
+    if (!c) {
+        NS_LOG_DEBUG("dropped a malformed control packet from " << from);
+        return;
+    }
+    const swarm::core::NodeAddress f = ToNodeAddress(from);
+    if (const auto* s = std::get_if<core::ForwardScout>(&c->message)) {
+        for (const core::Decision& d : m_router->onForwardScout(*s, f)) {
+            if (d.action == RouteAction::Deliver) {
+                if (c->payload) DeliverScoutEvent(c->payload, receiver);
+            } else if (d.action == RouteAction::Broadcast && d.message) {
+                // rebroadcast with the event it carries, if any
+                Broadcast(MakeControlPacket(*d.message, c->payload));
+            } else {
+                Execute(d, Encode);
+            }
+        }
+    } else if (const auto* b = std::get_if<core::BackwardScout>(&c->message)) {
+        Execute(m_router->onBackwardScout(*b, f), Encode);
+    } else if (const auto* w = std::get_if<core::Swarm>(&c->message)) {
+        Execute(m_router->onSwarm(*w, f), Encode);
+    }
+}
+
+}  // namespace beesensor
+}  // namespace ns3

@@ -66,6 +66,8 @@ jobs:
       strict-warnings: ${{ inputs.ns3-versions == '' }}
       coverage: ${{ inputs.ns3-versions == '' }}
       sonar: ${{ inputs.ns3-versions == '' }}
+      # a fixed seed gives byte-identical output (org rule 5): the example, run twice
+      determinism: beesensor-example --seed={seed}
       dual-roots: 'core/'
       core-roots: 'core/'
       core-deps: swarm-routing/swarm-core@0cdb853111fbbc00b8217ed0f67c82549ad197c7:core
