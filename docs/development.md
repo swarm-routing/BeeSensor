@@ -77,7 +77,7 @@ headers: `make headers`, the org's `check-headers` gate.
 
 | Workflow | What it checks | Required |
 | --- | --- | --- |
-| `ns3.yml` | `ns3/` in `ns3-dev` (debug, sanitized), strict warnings, clang-format, coverage | not yet (added through `[settings]` once green on `main`) |
+| `ns3.yml` | `ns3/` in `ns3-dev` (debug, sanitized), strict warnings, clang-format, coverage, determinism | yes (`ci / ns-latest debug`, `ci / ns-latest sanitized`, `ci / format`) |
 | `org-sync.yml` | the org-managed files match the pinned templates | yes (`check / org-sync`) |
 | `licence.yml` | SPDX headers and the licence texts | yes (`headers / licence`) |
 | `pr-title.yml` | the PR title is a lowercase Conventional Commit | yes (`title / title`) |
