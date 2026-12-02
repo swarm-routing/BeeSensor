@@ -29,13 +29,13 @@ this guide.
 
 Build `core/`, run its tests, install it, and use it from another CMake
 project. swarm-core comes first, from an installed package (the Makefile's
-`make swarm-core` fetches it at the tag `swarm-core.lock` names, `v2.2.0`, into
+`make swarm-core` fetches it at the tag `swarm-core.lock` names, `v2.2.1`, into
 `~/.cache/swarm-routing/swarm-core`):
 
 ```bash
 make swarm-core
 cmake -S ~/.cache/swarm-routing/swarm-core/core -B build/swarm-core \
-  -DSWARM_CORE_TESTS=OFF -DSWARM_CORE_INSTALL=ON -DCMAKE_INSTALL_PREFIX="$HOME/local"
+  -DSWARM_CORE_INSTALL=ON -DCMAKE_INSTALL_PREFIX="$HOME/local"
 cmake --build build/swarm-core -j
 cmake --install build/swarm-core
 ```
@@ -140,8 +140,9 @@ Fixed upstream, but present in an older ns-3 release you may still pin:
 - `Could not find a package configuration file provided by "swarm-core"`:
   swarm-core is not on `CMAKE_PREFIX_PATH` (or no vcpkg toolchain is given).
   Install it as above.
-- Building swarm-core with its tests on GCC 13.3 stopped on a
-  `-Werror=stringop-overflow` in its `test/test-wire.cc` (swarm-core's tests,
-  not the library); pass `-DSWARM_CORE_TESTS=OFF` as above.
+- swarm-core before v2.2.1 failed to build its tests on GCC 13.3/14 at `-O3`
+  (`-Werror=stringop-overflow` in its `test/test-wire.cc`; SWC-002,
+  swarm-routing/swarm-core#120), fixed in v2.2.1. If you build an older
+  swarm-core, pass `-DSWARM_CORE_TESTS=OFF`.
 - `BEESENSOR_CORE_INSTALL needs swarm-core from its package`: do not combine it
   with `SWARM_CORE_DIR`.
