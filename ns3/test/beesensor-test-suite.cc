@@ -4,9 +4,9 @@
 // The `beesensor` test suite: every core/ test (core/test, the same list the
 // standalone runner walks) as one ns-3 test case each, and the packet codec's
 // roundtrip and fuzz (model/beesensor-header.h).
+#include "../model/beesensor-header.h"
 #include "beesensor-core-tests.h"
 
-#include "ns3/beesensor-header.h"
 #include "ns3/packet.h"
 #include "ns3/tag.h"
 #include "ns3/test.h"
@@ -64,6 +64,8 @@ std::vector<uint8_t> Bytes(Ptr<const Packet> p) {
 }
 
 Ptr<Packet> FromBytes(const std::vector<uint8_t>& b) {
+    // an empty vector's data() may be null, which Packet's constructor copies from
+    if (b.empty()) return Create<Packet>();
     return Create<Packet>(b.data(), static_cast<uint32_t>(b.size()));
 }
 

@@ -41,8 +41,10 @@ build_lib(
     ${beesensor_core_dir}/beesensor-router.cc
     ${beesensor_core_dir}/beesensor-wire.cc
     model/beesensor-header.cc
+  # No public header yet: model/beesensor-header.h includes core/'s headers,
+  # which ns-3 does not install, so it stays internal to the module and its
+  # tests; the adapter's header (#89) will be public without them.
   HEADER_FILES
-    model/beesensor-header.h
   LIBRARIES_TO_LINK ${libswarm-core} ${libcore} ${libnetwork}
   TEST_SOURCES
     ${beesensor_core_dir}/test/all-tests.cc
