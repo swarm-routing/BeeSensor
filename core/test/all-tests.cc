@@ -10,7 +10,7 @@ namespace beesensor::core::test {
 
 namespace {
 
-constexpr std::array<NamedTest, 25> kTests{{
+constexpr std::array<NamedTest, 26> kTests{{
     {"skeleton: version() is the package's", TestVersionIsThePackages},
     {"skeleton: swarm-core's energy port is reachable", TestSwarmCoreReachable},
     {"wire: roundtrip, sizes, little-endian", TestWireRoundtrip},
@@ -38,6 +38,8 @@ constexpr std::array<NamedTest, 25> kTests{{
     {"scouting: no retry when no event waits", TestNoScoutRetryWithoutWaitingEvents},
     {"sink: pending swarm groups and their timers are bounded", TestSinkSwarmGroupsBounded},
     {"maintenance: FORG runs from the last return", TestForgMeasuredFromLastReturn},
+    {"timers: no livelock on a scheduler that rounds deadlines",
+     TestTimersFireOnARoundingScheduler},
 }};
 
 }  // namespace

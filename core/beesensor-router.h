@@ -171,7 +171,9 @@ private:
     Time searchStarted_ = 0;
     std::size_t queuedEvents_ = 0;
     bool retryArmed_ = false;       ///< one scout-retry timer at a time
+    Time retryDue_ = 0;             ///< the search timeout the retry timer was armed for
     bool swarmTimerArmed_ = false;  ///< one swarm timer at a time, for every waiting group
+    Time swarmDue_ = 0;             ///< the departure the swarm timer was armed for
     // every node
     std::map<GenKey, ScoutEntry> scoutCache_;
     std::deque<GenKey> scoutOrder_;

@@ -181,15 +181,19 @@ void Router::addForwarding(const PathKey& key, const Forwarding& f) {
 void Router::armRetry() {
     if (retryArmed_) return;
     retryArmed_ = true;
-    const Time due = std::max<Time>(0.0, searchStarted_ + config_.scoutTimeout - now());
-    timers_.schedule(due, [this] { onRetry(); });
+    retryDue_ = searchStarted_ + config_.scoutTimeout;
+    timers_.schedule(std::max<Time>(0.0, retryDue_ - now()), [this] { onRetry(); });
 }
 
 void Router::onRetry() {
     retryArmed_ = false;
     expire();
     if (queuedEvents_ == 0 || !paths_.empty()) return;  // nothing waits, or a path came
-    if (now() - searchStarted_ >= config_.scoutTimeout) {
+    // The timer was armed for this search's timeout, so firing means it has
+    // come: no comparison with now(), which a scheduler that rounds deadlines
+    // may put a fraction of a tick early, re-arming at zero delay forever (#92).
+    // A search started since then moves the deadline later.
+    if (searchStarted_ + config_.scoutTimeout <= retryDue_) {
         // the waiting events stay in the adapter's queue; the scout carries none
         const ForwardScout s = newScout();
         if (controlSink_) controlSink_(Decision::broadcast(s));
@@ -368,14 +372,17 @@ void Router::armSwarmTimer() {
     for (const auto& [key, w] : waiting_)
         earliest = std::min(earliest, w.due);
     swarmTimerArmed_ = true;
+    swarmDue_ = earliest;
     timers_.schedule(std::max<Time>(0.0, earliest - now()), [this] { onSwarmTimer(); });
 }
 
 void Router::onSwarmTimer() {
     swarmTimerArmed_ = false;
+    // every group due by the deadline the timer was armed for, not by now():
+    // the scheduler may round that deadline a fraction of a tick early (#92)
     std::vector<PathKey> due;
     for (const auto& [key, w] : waiting_) {
-        if (w.due <= now()) due.push_back(key);
+        if (w.due <= swarmDue_) due.push_back(key);
     }
     for (const PathKey& key : due)
         sendSwarm(key);

@@ -51,6 +51,7 @@ void TestScoutRetriedWhileEventsWait(Checker& c);
 void TestNoScoutRetryWithoutWaitingEvents(Checker& c);
 void TestSinkSwarmGroupsBounded(Checker& c);
 void TestForgMeasuredFromLastReturn(Checker& c);
+void TestTimersFireOnARoundingScheduler(Checker& c);
 
 struct NamedTest {
     const char* name;
