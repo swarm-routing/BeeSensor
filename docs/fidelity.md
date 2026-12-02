@@ -132,6 +132,7 @@ source (rule 12).
 | Event cache size at the source; paths kept per sink | 64 events; 4 paths | repo choice: no open source gives them (golden rule 7: bounded) | repo choice; a sink also opens at most this many paths per scout generation |
 | Scout timeout, after which a new forward scout may replace an unanswered one | 1 s | repo choice: no open source gives one | repo choice |
 | Table caps: scout cache, forwarding table | 256; 256 | repo choice: no open source gives them (golden rule 7: bounded) | repo choice; oldest evicted first |
+| Forward-scout broadcast jitter (ns-3 adapter) | uniform in [0, 10 ms] | repo choice: no open source gives one; 802.11 broadcasts have no acknowledgement, so two relays hidden from each other that rebroadcast the same scout at once collide at every node between them, and a source behind them never reaches the sink | repo choice; `ns3::beesensor::RoutingProtocol` attribute `BroadcastJitter`, drawn from the seeded `Rng()` (org rule 5); not in `core/` |
 
 ## Anchor candidate
 

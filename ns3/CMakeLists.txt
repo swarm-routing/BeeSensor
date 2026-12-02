@@ -3,9 +3,9 @@
 #
 # The `beesensor` ns-3 contrib module: BeeSensor's simulator-free core/ (one
 # directory up, MIT OR GPL-2.0-only) compiled into ns-3 on swarm-core, with the
-# packet codec between ns-3 packets and the core's messages (model/) and the
-# test suite. The adapter on SwarmRoutingBase follows (#89). Install it next to
-# swarm-core:
+# packet codec between ns-3 packets and the core's messages and the adapter on
+# SwarmRoutingBase that carries out the core's decisions (model/), a helper,
+# an example and the test suite. Install it next to swarm-core:
 #
 #   ns3-build-contrib --test swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
 #
@@ -41,11 +41,15 @@ build_lib(
     ${beesensor_core_dir}/beesensor-router.cc
     ${beesensor_core_dir}/beesensor-wire.cc
     model/beesensor-header.cc
-  # No public header yet: model/beesensor-header.h includes core/'s headers,
-  # which ns-3 does not install, so it stays internal to the module and its
-  # tests; the adapter's header (#89) will be public without them.
+    model/beesensor-routing-protocol.cc
+    helper/beesensor-helper.cc
+  # model/beesensor-header.h includes core/'s headers, which ns-3 does not
+  # install, so it stays internal to the module and its tests; the public
+  # headers forward-declare the core types they name.
   HEADER_FILES
-  LIBRARIES_TO_LINK ${libswarm-core} ${libcore} ${libnetwork}
+    model/beesensor-routing-protocol.h
+    helper/beesensor-helper.h
+  LIBRARIES_TO_LINK ${libswarm-core} ${libcore} ${libnetwork} ${libinternet}
   TEST_SOURCES
     ${beesensor_core_dir}/test/all-tests.cc
     ${beesensor_core_dir}/test/test-router.cc

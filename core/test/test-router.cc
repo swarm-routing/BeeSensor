@@ -45,6 +45,10 @@ void TestPackerLaunchesScoutThenQueues(Checker& c) {
     c.expect(s.router.onEvent().decision.action == RouteAction::Queue, "and the next");
     c.expect(s.router.onEvent().decision.action == RouteAction::Drop,
              "beyond the event cache the event is dropped (golden rule 7)");
+    s.router.setQueuedEvents(1);  // the host's queue lost one of the two held events
+    c.expect(s.router.onEvent().decision.action == RouteAction::Queue,
+             "the cache counts the events the host still holds, not the lost");
+    c.expect(s.router.onEvent().decision.action == RouteAction::Drop, "then it is full again");
     s.clock.t = config.scoutTimeout + 0.01;
     c.expect(s.router.onEvent().decision.action == RouteAction::Broadcast,
              "after the scout timeout a new forward scout leaves");
