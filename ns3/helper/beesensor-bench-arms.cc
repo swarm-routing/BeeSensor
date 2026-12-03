@@ -12,10 +12,12 @@
 // node BeeSensor's sink. A run without --sink is refused (Validate).
 #include "ns3/abort.h"
 #include "ns3/beesensor-helper.h"
+#include "ns3/beesensor-routing-protocol.h"
 #include "ns3/boolean.h"
 #include "ns3/global-value.h"
 #include "ns3/routing-bench-arm.h"
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -54,6 +56,18 @@ GlobalValue g_requireDelivery("BeeSensorBenchRequireDelivery",
                               "Abort a beesensor run that delivers no data (the CI smoke)",
                               BooleanValue(false), MakeBooleanChecker());
 
+/// Whether the harness accounts energy this run (--energyJ > 0).
+bool HarnessEnergy(const bench::RunContext& run) {
+    return run.energyJ > 0.0 && run.residualEnergy != nullptr;
+}
+
+/// Node i's BeeSensor, which the helper aggregates to the node.
+Ptr<RoutingProtocol> Protocol(const bench::RunContext& run, uint32_t i) {
+    Ptr<RoutingProtocol> p = run.nodes.Get(i)->GetObject<RoutingProtocol>();
+    NS_ABORT_MSG_UNLESS(p, "beesensor: node " << i << " runs no BeeSensor");
+    return p;
+}
+
 class BeeSensorArm : public bench::Arm {
 public:
     std::string Name() const override { return "beesensor"; }
@@ -75,13 +89,36 @@ public:
     }
     // InstallRouting only names the helper; the monitors BeeSensorHelper::Install
     // would add (a WifiLinkMonitor per wifi node, an EnergyMetricHook per node
-    // with an energy source, the battery the core reads) are added here.
-    void AfterStack(bench::RunContext& run) override { SwarmMonitorHelper().Install(run.nodes); }
+    // with an energy source) are added here. routing-bench installs no ns-3
+    // EnergySource: it integrates each radio's state itself (--energyJ > 0),
+    // so the battery the core reads is the harness's residual fraction (#95).
+    // With --energyJ=0 the core reads the hook, which finds no source: NaN.
+    void AfterStack(bench::RunContext& run) override {
+        SwarmMonitorHelper().Install(run.nodes);
+        if (!HarnessEnergy(run)) return;
+        for (uint32_t i = 0; i < run.nodes.GetN(); ++i) {
+            Protocol(run, i)->SetEnergyReader(
+                [fraction = run.residualEnergy, i] { return fraction(i); });
+        }
+    }
     void Check(bench::RunContext& run, const bench::Measurement& m) override {
         BooleanValue require;
         g_requireDelivery.GetValue(require);
         NS_ABORT_MSG_IF(require.Get() && m.DeliveredDataBytes() <= 0.0,
                         "beesensor: the run (seed " << run.seed << ") delivered no data");
+        // Every core reads the harness's battery, or none at --energyJ=0.
+        for (uint32_t i = 0; i < run.nodes.GetN(); ++i) {
+            const double got = Protocol(run, i)->ResidualEnergyFraction();
+            if (HarnessEnergy(run)) {
+                const double want = run.residualEnergy(i);
+                NS_ABORT_MSG_UNLESS(got == want, "beesensor: node " << i << "'s core reads " << got
+                                                                    << ", the harness " << want);
+            } else {
+                NS_ABORT_MSG_UNLESS(std::isnan(got), "beesensor: node "
+                                                         << i << "'s core reads " << got
+                                                         << " with energy accounting off");
+            }
+        }
     }
 
 private:

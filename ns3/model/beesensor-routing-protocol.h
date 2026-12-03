@@ -39,8 +39,10 @@
 #include "ns3/swarm-routing-base.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <set>
+#include <utility>
 
 // core/'s types, declared only: ns-3 installs this header, not core/'s.
 namespace beesensor::core {
@@ -70,8 +72,14 @@ public:
     /// True while this node's forward scout is out.
     bool Searching() const;
     /// The battery as the core reads it (swarm-core's IEnergy over the node's
-    /// EnergyMetricHook): the residual fraction, NaN with no energy source.
+    /// EnergyMetricHook, or the reader SetEnergyReader gave): the residual
+    /// fraction, NaN with no energy source.
     double ResidualEnergyFraction() const { return m_energy.residualEnergyFraction(); }
+    /// The battery the core reads, from `reader` (the residual fraction, NaN
+    /// for none) instead of the node's EnergyMetricHook; an empty reader goes
+    /// back to the hook. For a harness that accounts energy itself and
+    /// installs no ns-3 EnergySource (routing-bench, #95).
+    void SetEnergyReader(std::function<double()> reader) { m_energyReader = std::move(reader); }
 
     bool RouteInput(Ptr<const Packet> p, const Ipv4Header& header, Ptr<const NetDevice> idev,
                     const UnicastForwardCallback& ucb, const MulticastForwardCallback& mcb,
@@ -105,8 +113,9 @@ private:
     /// every interface: a relay with a smaller MTU than the source refuses to
     /// forward a forager or rebroadcast a scout that IP would fragment.
     bool FitsOneFrame(uint32_t ipPayload) const;
-    /// The core's energy port: the base's Energy() read on every call, so an
-    /// EnergyMetricHook installed after the protocol is still seen.
+    /// The core's energy port: the reader SetEnergyReader gave, else the
+    /// base's Energy(), read on every call, so an EnergyMetricHook installed
+    /// after the protocol is still seen.
     class EnergyPort : public swarm::core::IEnergy {
     public:
         explicit EnergyPort(const RoutingProtocol& owner) : m_owner(owner) {}
@@ -147,8 +156,9 @@ private:
     /// takes a mutable reference; SwarmClock is stateless, so both read alike.
     SwarmClock m_clock;
     EnergyPort m_energy{*this};
-    bool m_sink = false;     ///< attribute Sink, read at DoInitialize
-    Time m_broadcastJitter;  ///< attribute BroadcastJitter
+    std::function<double()> m_energyReader;  ///< SetEnergyReader's; empty: Energy()
+    bool m_sink = false;                     ///< attribute Sink, read at DoInitialize
+    Time m_broadcastJitter;                  ///< attribute BroadcastJitter
     Ptr<Ipv4L3Protocol> m_l3;
     /// The stack's local delivery (Ipv4L3Protocol::LocalDeliver, which is not
     /// public), as RouteInput last received it.

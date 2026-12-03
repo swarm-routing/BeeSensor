@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <ostream>
 #include <random>
@@ -274,6 +275,8 @@ struct Scenario {
     double time = 20.0;
     uint32_t seed = 1;
     bool battery = false;
+    /// Set: node i's core reads energyReader(i) (SetEnergyReader), as in routing-bench.
+    std::function<double(uint32_t)> energyReader;
     uint32_t packetSize = 32;
     int32_t downNode = -1;  ///< >= 0: this node goes down at downAt, up downFor later
     double downAt = 0;
@@ -357,6 +360,12 @@ ScenarioResult RunScenario(const Scenario& s) {
         SwarmMonitorHelper().Install(n);
         for (uint32_t i = 0; i < installed.GetN(); ++i)
             sources.push_back(installed.Get(i));
+    }
+    if (s.energyReader) {
+        for (uint32_t i = 0; i < n.GetN(); ++i) {
+            n.Get(i)->GetObject<RoutingProtocol>()->SetEnergyReader(
+                [reader = s.energyReader, i] { return reader(i); });
+        }
     }
     Ipv4AddressHelper addresses;
     addresses.SetBase("10.1.0.0", "255.255.0.0");
@@ -559,6 +568,41 @@ private:
     }
 };
 
+/// A battery that drains with time, different on each node: what routing-bench's
+/// RunContext::residualEnergy gives (#95).
+double HarnessFraction(uint32_t node) {
+    return 0.9 - 0.1 * node - 0.01 * Simulator::Now().GetSeconds();
+}
+
+class EnergyReaderTest : public TestCase {
+public:
+    EnergyReaderTest()
+        : TestCase("adapter: the core reads a harness's battery through SetEnergyReader") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(3, 80.0);
+        s.sources = {2};
+        s.energyReader = &HarnessFraction;
+        const ScenarioResult r = RunScenario(s);
+        NS_TEST_EXPECT_MSG_GT(r.rxTotal, 0u, "the chain delivers");
+        for (uint32_t i = 0; i < r.energy.size(); ++i) {
+            // read at the run's end, s.time: the reader is read on every call
+            NS_TEST_EXPECT_MSG_EQ_TOL(r.energy[i], 0.9 - 0.1 * i - 0.01 * s.time, 1e-12,
+                                      "node " << i << " reads the harness's fraction");
+        }
+        // the reader wins over an energy source on the node
+        Scenario both = s;
+        both.battery = true;
+        const ScenarioResult b = RunScenario(both);
+        for (uint32_t i = 0; i < b.energy.size(); ++i) {
+            NS_TEST_EXPECT_MSG_EQ_TOL(b.energy[i], 0.9 - 0.1 * i - 0.01 * s.time, 1e-12,
+                                      "node " << i << " reads the reader, not its battery");
+        }
+    }
+};
+
 class SinkRestartTest : public TestCase {
 public:
     SinkRestartTest() : TestCase("adapter: a sink that crashes and restarts serves again") {}
@@ -720,6 +764,7 @@ public:
         AddTestCase(new GridDeliveryTest, Duration::QUICK);
         AddTestCase(new EventInScoutTest, Duration::QUICK);
         AddTestCase(new EnergyPortTest, Duration::QUICK);
+        AddTestCase(new EnergyReaderTest, Duration::QUICK);
         AddTestCase(new SinkRestartTest, Duration::QUICK);
         AddTestCase(new DownRelayTest, Duration::QUICK);
         AddTestCase(new RetryStopsTest, Duration::QUICK);
