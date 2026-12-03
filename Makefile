@@ -16,7 +16,7 @@ BUILD_ARGS ?=
 # swarm-core's core/ at the release swarm-core.lock names (its tag): the include
 # check's dependency, and core-test's swarm-core when no vcpkg is given.
 SWARM_CORE_SRC ?= $(HOME)/.cache/swarm-routing/swarm-core
-SWARM_CORE_REF ?= v2.2.1
+SWARM_CORE_REF ?= v2.3.0
 # The ns-3 module swarm-core: swarm-routing/swarm-adapter-ns3 at the tag ns3.yml's
 # `dependencies:` pins (read from it, so the two never drift).
 SWARM_ADAPTER_REF ?= $(shell sed -nE 's#^[[:space:]]*swarm-core=swarm-routing/swarm-adapter-ns3@(v[^[:space:]]+)[[:space:]]*$$#\1#p' .github/workflows/ns3.yml | head -1)
