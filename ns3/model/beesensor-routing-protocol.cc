@@ -79,6 +79,7 @@ RoutingProtocol::RoutingProtocol() = default;
 RoutingProtocol::~RoutingProtocol() = default;
 
 double RoutingProtocol::EnergyPort::residualEnergyFraction() const {
+    if (m_owner.m_energyReader) return m_owner.m_energyReader();
     return m_owner.Energy().residualEnergyFraction();
 }
 
