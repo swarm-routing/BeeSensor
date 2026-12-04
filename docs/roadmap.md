@@ -15,9 +15,10 @@ the org ROADMAP, decision 23 as amended). The fidelity sheet and the first
 `core/` are a v0 from public secondary sources, since the papers are closed
 ([2026-11-24](https://github.com/swarm-routing/.github/issues/881#issuecomment-7147077907)).
 v0.1.0 is cut only on the maintainer's word, and its release notes say it is
-v0 from secondary sources and list the rows that wait on the paper. No release
-is scheduled, and no issue carries a `release:` label yet. Releases are cut
-on the maintainer's request only (CONTRIBUTING "Cutting a release").
+v0 from secondary sources and list the rows that wait on the paper. The
+maintainer gave that word on 2026-12-04; #113 tracks the cut. No later release
+is scheduled. Releases are cut on the maintainer's request only (CONTRIBUTING
+"Cutting a release").
 
 ## How this plan is tracked
 

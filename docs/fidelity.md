@@ -147,7 +147,8 @@ consumer (against AODV and FP-Ant in IJARCCE13). [ZSAC13] Table 2, a
 re-implementation in RMASE, has it consuming more than EEABR and SC in
 converge-cast, and far more in target tracking (Table 3). The anchor is
 [SUF12]'s own trend once the paper is read. Until then, v0's numbers are not
-benchmark results, and nothing is released (swarm-routing/.github#881).
+benchmark results (swarm-routing/.github#881); v0.1.0, released on the
+maintainer's word before the gates (#113), changes none of this.
 
 ## Differences between [SF07] and [SUF12]
 
