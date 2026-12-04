@@ -5,7 +5,7 @@
 | --- | --- |
 | Build | [![CI](https://github.com/swarm-routing/BeeSensor/actions/workflows/ns3.yml/badge.svg)](https://github.com/swarm-routing/BeeSensor/actions/workflows/ns3.yml) [![Built on: ns3-dev](https://img.shields.io/badge/built%20on-ns3--dev%20image-blue?logo=docker)](https://github.com/orgs/swarm-routing/packages/container/package/ns3-dev) |
 | Quality | [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=swarm-routing_BeeSensor&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=swarm-routing_BeeSensor) [![Bugs](https://sonarcloud.io/api/project_badges/measure?project=swarm-routing_BeeSensor&metric=bugs)](https://sonarcloud.io/summary/new_code?id=swarm-routing_BeeSensor) [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=swarm-routing_BeeSensor&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=swarm-routing_BeeSensor) [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=swarm-routing_BeeSensor&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=swarm-routing_BeeSensor) [![codecov](https://codecov.io/gh/swarm-routing/BeeSensor/branch/main/graph/badge.svg)](https://codecov.io/gh/swarm-routing/BeeSensor/tree/main) [![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/swarm-routing/BeeSensor?utm_source=oss&utm_medium=github&utm_campaign=swarm-routing%2FBeeSensor&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai) |
-| Release | [![Release](https://img.shields.io/github/v/release/swarm-routing/BeeSensor?sort=semver&cacheSeconds=1800)](https://github.com/swarm-routing/BeeSensor/releases) [![Cite](https://img.shields.io/badge/cite-CITATION.cff-blue)](CITATION.cff) [![Licence: GPL-2.0-only, core/ MIT OR GPL-2.0-only](https://img.shields.io/badge/licence-GPL--2.0--only%2C%20core%2F%20MIT%20OR%20GPL--2.0--only-blue)](LICENSING.md) |
+| Release | [![Release](https://img.shields.io/github/v/release/swarm-routing/BeeSensor?sort=semver&cacheSeconds=1800)](https://github.com/swarm-routing/BeeSensor/releases) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24835521.svg)](https://doi.org/10.5281/zenodo.24835521) [![Cite](https://img.shields.io/badge/cite-CITATION.cff-blue)](CITATION.cff) [![Licence: GPL-2.0-only, core/ MIT OR GPL-2.0-only](https://img.shields.io/badge/licence-GPL--2.0--only%2C%20core%2F%20MIT%20OR%20GPL--2.0--only-blue)](LICENSING.md) |
 | Trust | [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/swarm-routing/BeeSensor/badge)](https://scorecard.dev/viewer/?uri=github.com/swarm-routing/BeeSensor) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17066/badge)](https://www.bestpractices.dev/projects/17066) |
 | Stack | [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue?logo=cplusplus)](AGENTS.md) [![Runs on ns-3](https://img.shields.io/badge/runs%20on-ns--3-informational)](https://www.nsnam.org) |
 | Community & docs | [![Colony Arena: BeeSensor](https://img.shields.io/badge/Colony%20Arena-project%20page-orange)](https://swarm-routing.github.io/projects/BeeSensor/) [![Open RCAPA](https://img.shields.io/github/issues/swarm-routing/BeeSensor/rcapa?label=open%20RCAPA&color=blue)](https://github.com/swarm-routing/BeeSensor/blob/main/docs/rcapa/README.md) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow)](https://www.conventionalcommits.org) |
@@ -34,7 +34,13 @@ and preventive actions), and how: [docs/rcapa/README.md](docs/rcapa/README.md).
 
 Versions follow [SemVer](https://semver.org) ([CHANGELOG.md](CHANGELOG.md)). Each release is listed under [Releases](https://github.com/swarm-routing/BeeSensor/releases), built by the org's release workflow and archived on [Zenodo](https://zenodo.org) with its own DOI.
 
-To cite this repository, use the “Cite this repository” button (from [CITATION.cff](CITATION.cff)). It has no DOI yet: the concept DOI appears here and in the badge above once Zenodo archives its first release.
+To cite this repository, use the “Cite this repository” button (from [CITATION.cff](CITATION.cff)):
+
+| DOI | resolves to |
+|---|---|
+| [`10.5281/zenodo.24835521`](https://doi.org/10.5281/zenodo.24835521) | **concept DOI**: always the latest release. This is the badge above, and the right citation when you mean this project. |
+
+Each release also has its own **version DOI**, listed on [its Zenodo record](https://doi.org/10.5281/zenodo.24835521): cite that one when you reproduce a number measured at that release.
 
 Please also cite the work it builds on:
 
@@ -42,7 +48,7 @@ Please also cite the work it builds on:
 
 What this implementation reproduces from its sources, and every deliberate deviation, is in [docs/fidelity.md](docs/fidelity.md).
 
-Using it in your work? Contributions are welcome, and citing it helps just as much.
+Using it in your work? Contributions are welcome, and citing the DOI helps just as much.
 <!-- org-sync:end citing -->
 
 ## Epics
