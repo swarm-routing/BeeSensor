@@ -109,3 +109,11 @@ template refreshes (org-bot), settings as code, and the epic lists.
 - [`fidelity.md`](fidelity.md): what the papers specify and where this
   implementation departs.
 - Epic #3 and swarm-routing/.github#672: the plan and its decisions.
+
+## Shipped releases
+
+Every published release with its Zenodo version DOI, read from Zenodo by swarm-routing/.github `tools/zenodo/zenodo.py shipped` (org-bot's `release-aftercare` task); never edit the block by hand.
+
+<!-- releases:shipped:begin (zenodo.py shipped --write; never edit by hand) -->
+- **v0.1.0** shipped 2026-12-04 ([release](https://github.com/swarm-routing/BeeSensor/releases/tag/v0.1.0), Zenodo version DOI [10.5281/zenodo.24835522](https://doi.org/10.5281/zenodo.24835522))
+<!-- releases:shipped:end -->
