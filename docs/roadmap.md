@@ -41,20 +41,21 @@ promise.
 
 ```mermaid
 flowchart LR
-    V01["<b>v0.1.0</b><br/>core/ and docs/<br/>(ungated)"]
+    V01["<b>v0.1.0</b><br/>core/ and docs/<br/>(ungated)<br/>shipped 2026-12-04"]
     V02["<b>v0.2.0</b><br/>gated: ns-3 module,<br/>smoke, anchor"]
     V03["<b>v0.3.0</b><br/>reviewed"]
     V10["<b>v1.0.0</b><br/>wire format and<br/>core/ API frozen"]
 
     V01 --> V02 --> V03 --> V10
 
-    style V01 fill:#fff8e6,stroke:#c48f00,stroke-dasharray:4 3
+    style V01 fill:#e2f0ed,stroke:#0f7f70,stroke-width:2px
     style V02 fill:#fff8e6,stroke:#c48f00,stroke-dasharray:4 3
     style V03 fill:#fff8e6,stroke:#c48f00,stroke-dasharray:4 3
     style V10 fill:#f6dede,stroke:#c0392b,stroke-width:2px
 ```
 
-Amber is planned; nothing is shipped.
+Green is shipped (v0.1.0, 2026-12-04, on the maintainer's word before the
+comparator gates, #113); amber is planned.
 
 ## What blocks what
 
