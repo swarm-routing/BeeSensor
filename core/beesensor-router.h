@@ -59,6 +59,9 @@ struct Path {
     /// DN_n, the path's dance number ([SUF12] eq. (2)): set by the backward
     /// scout, recomputed by every swarm that returns.
     std::uint32_t dance = 0;
+    /// Foragers this path still takes in the current window of M events
+    /// ([SUF12] §4.3): its share M * rho, rounded by largest remainder.
+    std::uint32_t quota = 0;
     std::uint32_t outstanding = 0;  ///< foragers sent, not yet back
     /// When FORG starts counting: the first send while none was out, then each
     /// swarm's arrival. A path that keeps returning foragers survives a lost
@@ -154,6 +157,8 @@ private:
     void expirePaths();
     void addPath(const Path& p);
     Path* choosePath();
+    /// Splits a new window of M foragers across the paths by rho ([SUF12] §4.3).
+    void refreshWindow();
     ForwardScout newScout();
     void rememberScout(const GenKey& key, NodeAddress from);
     void addForwarding(const PathKey& key, const Forwarding& f);
@@ -182,6 +187,9 @@ private:
 
     // source
     std::vector<Path> paths_;  ///< at most config_.maxPaths
+    /// The window's split is out of date: a path came or went, or a swarm
+    /// returned ([SUF12] §4.3); the next forager starts a new window.
+    bool windowStale_ = true;
     std::uint32_t nextScoutId_ = 1;
     bool searching_ = false;
     Time searchStarted_ = 0;

@@ -10,7 +10,7 @@ namespace beesensor::core::test {
 
 namespace {
 
-constexpr std::array<NamedTest, 28> kTests{{
+constexpr std::array<NamedTest, 29> kTests{{
     {"skeleton: version() is the package's", TestVersionIsThePackages},
     {"skeleton: swarm-core's energy port is reachable", TestSwarmCoreReachable},
     {"wire: roundtrip, sizes, little-endian", TestWireRoundtrip},
@@ -30,6 +30,7 @@ constexpr std::array<NamedTest, 28> kTests{{
     {"choice: stochastic, split by dance number", TestStochasticChoiceByReward},
     {"choice: dance number (eq. 2), next hop by eq. 3", TestChoiceByDanceNumber},
     {"choice: the path cap and the pL floor compare dance numbers", TestPathRetentionByDanceNumber},
+    {"choice: a window of M foragers split by rho, refreshed on return", TestForagerWindowSplit},
     {"swarm: a path below pL is dropped when a better one exists", TestEnergyFloorDropsPath},
     {"bounds: the scout cache keeps its cap", TestTablesAreBounded},
     {"determinism: a fixed seed repeats", TestDeterminism},
