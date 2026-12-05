@@ -212,6 +212,11 @@ void TestChoiceByDanceNumber(Checker& c) {
     c.expect(danceNumber(kEnergyUnset, 0, Config{}) == 10 && danceNumber(9000, 0, Config{}) == 9 &&
                  danceNumber(0, 5, Config{}) == 0,
              "eq. (2) with beta = 1, gamma = 0.1, alpha(e) = 1 + e: 10 * E * (1 + e), rounded up");
+    Config odd;
+    odd.danceGamma = 0;
+    c.expect(danceNumber(kEnergyUnset, 0, odd) == 0, "gamma 0: no dance, not a division by zero");
+    odd.danceGamma = 1e-9;
+    c.expect(danceNumber(kEnergyUnset, 0, odd) == 0xFFFF, "the dance number is capped (rule 7)");
     Solo s;
     s.router.onEvent();  // the scout carries the first event
     s.router.onEvent();  // two more wait: alpha(e) = 3
