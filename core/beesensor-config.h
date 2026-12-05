@@ -29,6 +29,10 @@ struct Config {
     /// gamma: the dance-number divisor of [SUF12] eq. (2); a full path with no
     /// event waiting dances 1 / gamma (fidelity.md, Parameters: beta, gamma).
     double danceGamma = 0.1;
+    /// M: foragers are spread over a window of this many events in proportion
+    /// to the paths' rho ([SUF12] §4.3); the split is recomputed after every M
+    /// foragers and when a swarm returns (fidelity.md, Parameters: M).
+    std::uint32_t foragerWindow = 10;
     /// FORG: how long sent foragers may stay unreturned before their path is
     /// removed (fidelity.md, Parameters: FORG).
     double foragerReturnWait = 1.0;

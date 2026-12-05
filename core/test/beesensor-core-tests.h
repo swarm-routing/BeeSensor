@@ -44,6 +44,7 @@ void TestDisjointPathsOnDiamond(Checker& c);
 void TestStochasticChoiceByReward(Checker& c);
 void TestChoiceByDanceNumber(Checker& c);
 void TestPathRetentionByDanceNumber(Checker& c);
+void TestForagerWindowSplit(Checker& c);
 void TestEnergyFloorDropsPath(Checker& c);
 void TestTablesAreBounded(Checker& c);
 void TestDeterminism(Checker& c);

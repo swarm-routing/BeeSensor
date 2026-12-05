@@ -71,12 +71,13 @@ void Router::received(Kind kind) {
 
 void Router::expirePaths() {
     const Time t = now();
-    std::erase_if(paths_, [&](const Path& p) {
+    const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
         const bool lost = p.outstanding > 0 && t - p.oldestOutstanding > config_.foragerReturnWait;
         const bool idle = t - p.lastActive > config_.foragerTtl;
         if ((lost || idle) && observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
         return lost || idle;
     });
+    if (erased > 0) windowStale_ = true;
 }
 
 void Router::expire() {
@@ -118,18 +119,62 @@ ForwardScout Router::newScout() {
     return s;
 }
 
-Path* Router::choosePath() {
-    if (paths_.empty()) return nullptr;
-    double total = 0;
+void Router::refreshWindow() {
+    // [SUF12] §4.3: M events spread across the paths, M * rho_k on path k,
+    // rho_k = DN_k / sum DN (eq. (3)); whole foragers by largest remainder,
+    // ties to the older path, in integers so the split is exact (golden rule 5)
+    windowStale_ = false;
+    std::uint64_t total = 0;
     for (const Path& p : paths_)
         total += p.dance;
-    if (total <= 0) return &paths_.front();
-    // [SUF12] eq. (3): rho_nd = DN_n / sum_j DN_j (fidelity.md, Parameters:
-    // path choice probability)
-    double pick = rng_.uniform() * total;
+    const std::uint64_t m = std::max<std::uint32_t>(1, config_.foragerWindow);
+    if (total == 0) {
+        for (Path& p : paths_)
+            p.quota = 0;
+        return;
+    }
+    std::uint64_t given = 0;
+    std::vector<std::pair<std::uint64_t, std::size_t>> remainders;  // (remainder, index)
+    for (std::size_t i = 0; i < paths_.size(); ++i) {
+        const std::uint64_t share = m * paths_[i].dance;
+        paths_[i].quota = static_cast<std::uint32_t>(share / total);
+        given += paths_[i].quota;
+        remainders.emplace_back(share % total, i);
+    }
+    std::stable_sort(remainders.begin(), remainders.end(),
+                     [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (std::size_t k = 0; given < m && k < remainders.size(); ++k, ++given)
+        ++paths_[remainders[k].second].quota;
+}
+
+Path* Router::choosePath() {
+    if (paths_.empty()) return nullptr;
+    std::uint64_t left = 0;
+    if (!windowStale_) {
+        for (const Path& p : paths_)
+            left += p.quota;
+    }
+    if (left == 0) {
+        refreshWindow();  // after M foragers, or when the table changed
+        for (const Path& p : paths_)
+            left += p.quota;
+    }
+    if (left == 0) return &paths_.front();  // every dance number is zero
+    // the packer picks a forager stochastically within the window's split:
+    // a draw over the foragers left, so the window ends exactly M * rho
+    double pick = rng_.uniform() * static_cast<double>(left);
     for (Path& p : paths_) {
-        pick -= p.dance;
-        if (pick < 0) return &p;
+        pick -= p.quota;
+        if (pick < 0 && p.quota > 0) {
+            --p.quota;
+            return &p;
+        }
+    }
+    for (auto it = paths_.rbegin(); it != paths_.rend(); ++it) {
+        if (it->quota > 0) {
+            --it->quota;
+            return &*it;
+        }
     }
     return &paths_.back();
 }
@@ -284,6 +329,7 @@ void Router::addPath(const Path& p) {
         paths_.erase(worst);
     }
     paths_.push_back(p);
+    windowStale_ = true;
     if (observer_) observer_->onRouteChanged(p.sink, p.nextHop, true);
 }
 
@@ -418,6 +464,7 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
         p->energy = swarm.energy;
         // [SUF12] §4.3: a returning swarm updates the path's dance number
         p->dance = danceNumber(p->energy, queuedEvents_, config_);
+        windowStale_ = true;  // [SUF12] §4.3: a return refreshes the probability table
         // fidelity.md, Parameters: pL; dropped only when a better path exists
         if (energyFromWire(p->energy) < config_.energyFloor) {
             const std::uint32_t dance = p->dance;

@@ -181,7 +181,11 @@ void TestDisjointPathsOnDiamond(Checker& c) {
 }
 
 void TestStochasticChoiceByReward(Checker& c) {
-    Net net(4, {{0, 1}, {0, 2}, {1, 3}, {2, 3}}, {3});
+    // a long forager TTL: the poorer path must not expire idle between its
+    // rare foragers, so the split alone is measured
+    Config config;
+    config.foragerTtl = 1000;
+    Net net(4, {{0, 1}, {0, 2}, {1, 3}, {2, 3}}, {3}, config);
     net.energies[1]->level = 0.9;
     net.energies[2]->level = 0.3;
     net.event(0);
@@ -200,7 +204,10 @@ void TestStochasticChoiceByReward(Checker& c) {
         net.run();
         net.advance(net.clock.t + 0.6);
     }
-    // equal hops: DN 9 against 3, rho(rich) = 9 / (9 + 3) = 0.75 ([SUF12] eq. (3))
+    // equal hops: DN 9 against 3, rho(rich) = 9 / (9 + 3) = 0.75 ([SUF12] eq. (3)).
+    // Each forager's swarm returns before the next event and starts a new
+    // window ([SUF12] §4.3), so every forager is the first of a window of
+    // M = 10 split 8 : 2 (7.5 : 2.5, the tied remainder to the older path)
     c.expect(viaRich > 260 && viaRich < 340, "events split by dance number (" +
                                                  std::to_string(viaRich) +
                                                  " of 400 on the richer path)");
@@ -264,6 +271,49 @@ void TestPathRetentionByDanceNumber(Checker& c) {
     const auto& left = f.router.paths();
     c.expect(left.size() == 1 && left[0].pathId == 301,
              "below pL, a path goes when another has a higher dance number, whatever its reward");
+}
+
+void TestForagerWindowSplit(Checker& c) {
+    // [SUF12] §4.3: a window of M events is split M * rho per path, not one
+    // independent draw per event; a returning swarm refreshes the split
+    Config config;
+    config.foragerWindow = 4;
+    Solo s(false, config);
+    s.router.onEvent();
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 2, 9000}, 1);  // DN 9
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 3000}, 2);  // DN 3
+    s.rng.fixed = 0.0;  // a draw that would always land on the first path
+    int viaRich = 0;
+    for (int i = 0; i < 4; ++i)
+        viaRich += s.router.onEvent().decision.nextHop == 1 ? 1 : 0;
+    c.expect(viaRich == 3, "one window of M = 4 sends 4 * 9/12 = 3 via the richer path (" +
+                               std::to_string(viaRich) + ")");
+    for (int i = 0; i < 4; ++i)
+        viaRich += s.router.onEvent().decision.nextHop == 1 ? 1 : 0;
+    c.expect(viaRich == 6, "and the next window again 3 of 4 (" + std::to_string(viaRich) + ")");
+    s.router.onEvent();  // the first forager of a new window: via the richer path
+    s.router.onSwarm(Swarm{10, 9, 202, 0, 2, 9000}, 2);  // the poorer path is now as rich
+    int viaOther = 0;
+    for (int i = 0; i < 4; ++i)
+        viaOther += s.router.onEvent().decision.nextHop == 2 ? 1 : 0;
+    c.expect(viaOther == 2, "the swarm's return starts a new window, split 2 and 2 (" +
+                                std::to_string(viaOther) + " via the other path)");
+
+    // a split that is not whole: M = 3 over equal dance numbers gives 1.5 each;
+    // the tied remainder goes to the older path, in every window
+    Config three;
+    three.foragerWindow = 3;
+    Solo e(false, three);
+    e.router.onEvent();
+    e.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 2, 9000}, 1);  // older
+    e.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 9000}, 2);  // newer, same DN
+    e.rng.fixed = 0.0;
+    int viaOlder = 0;
+    for (int i = 0; i < 6; ++i)
+        viaOlder += e.router.onEvent().decision.nextHop == 1 ? 1 : 0;
+    c.expect(viaOlder == 4, "two windows of M = 3 send 2 + 2 via the older path, 1 + 1 via the "
+                            "newer (" +
+                                std::to_string(viaOlder) + " via the older)");
 }
 
 void TestEnergyFloorDropsPath(Checker& c) {
