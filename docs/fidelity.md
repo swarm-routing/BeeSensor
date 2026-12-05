@@ -5,50 +5,45 @@ Every row cites its source (`[KEY] §x`, `p. N`, `Table N`, `Fig. N`), or says
 `repo choice: <reason>`, or `unknown`. Checked by
 `swarm-routing/.github` `tools/fidelity/fidelity.py check`.
 
-**Version: v0, from public secondary sources.** Both BeeSensor papers,
-[SUF12] (the version this repository implements) and [SF07], are
-closed-access (OpenAlex, Semantic Scholar and Unpaywall list no open copy,
-checked 2026-11-24), and neither has been read for this sheet. Under the
-maintainer's decision of 2026-11-24
-(<https://github.com/swarm-routing/.github/issues/881#issuecomment-7147077907>;
-org ROADMAP "Public-source v0 protocols": a protocol without an open paper
-is built first from public sources), the rows below are filled from open
-descriptions of BeeSensor. When the paper is in hand, every row is
-re-checked against it and each deviation recorded. Each row says where it comes
-from:
+**Version: v0, being brought to [SUF12].** The sheet began as a v0 from
+public secondary sources (maintainer decision of 2026-11-24,
+<https://github.com/swarm-routing/.github/issues/881#issuecomment-7147077907>;
+org ROADMAP "Public-source v0 protocols"). [SUF12], the version this
+repository implements, has since been read in full, and #120 compares every
+v0 row with it. This sheet now cites [SUF12] by section, equation, figure,
+table and printed page; where `core/` does not yet do what the paper says,
+the row says so (`deviation: …`), and `core/` follows in one PR per mechanism
+(#120). [SF07] is still unread. Each row says where it comes from:
 
-- `paper`: read in [SUF12] or [SF07]. **No row is `paper` yet.**
+- `paper`: read in [SUF12].
 - `secondary: [KEY]`: an open source with a bibliographic record in
-  [`references.bib`](references.bib), at the cited page.
-- `repo choice: …`: the open sources leave it open, or it comes from an open
-  description that has no bibliographic record and so cannot be a source
-  here (its URL is named in the reason). The value is this repository's,
-  for the review to accept or change.
-- `unknown`: not settled by any open source; it stays open until the paper is
-  read.
+  [`references.bib`](references.bib), at the cited page (v0's rows; none is
+  left once [SUF12] settles them).
+- `repo choice: …`: [SUF12] names the quantity or leaves the rule open and
+  gives no value; the value is this repository's, for the review to accept
+  or change.
+- `unknown`: not settled by [SUF12], and `core/` does not need a value yet.
 
 Nothing here is from memory, and nothing is taken from BeeAdHoc's sheet
-(AGENTS.md rules 10 and 12). The two open descriptions without a record are:
+(AGENTS.md rules 10 and 12). The maintainer's own review of this sheet
+against [SUF12] gates the anchor and any claim of paper fidelity (golden
+rule 10). v0 also drew on two open descriptions without a bibliographic
+record; they remain named in a few `repo choice` reasons, where [SUF12]
+gives no value and v0's is kept:
 
 - **IJARCCE13** Sridhar, Siddappa & Bhanu Prakash, *Power Aware Routing Protocol
   for MANET's using Swarm Intelligence*, IJARCCE 2(8), 2013, pp. 2960–2965,
   <https://www.ijarcce.com/upload/2013/august/6-o-Sridhar%20H.S-power%20aware%20routing.pdf>.
-  It presents the protocol under the name "SensorBee", but its text is a
-  description of BeeSensor (it names BeeSensor in its figures and
-  conclusion). It is the most detailed open description and has the least
-  authority. Every row that follows it is a `repo choice`.
 - **SJET20** Singh, Garg & Parvez, *Challenges on ACO Based and BCO Based
   Routing Protocols in MANETS*, Sch J Eng Tech 8(11), 2020, pp. 222–230,
-  <https://saspublishers.com/article/13565/download/>. Its §4.2 describes
-  BeeSensor's agents with the same wording as IJARCCE13, citing [SF07].
+  <https://saspublishers.com/article/13565/download/>.
 
 These two are labels in this prose only, not bibliography keys: the tooling
-(`fidelity.py bib entry`) finds no record for either (no registered DOI, no
-citation metadata), and an entry is never typed by hand.
+(`fidelity.py bib entry`) finds no record for either, and an entry is never
+typed by hand.
 
-**Implementation:** `core/` v0 (#40), built from this sheet. Each row names
-what `core/` does; the constants are in `core/beesensor-config.h`, each
-citing its Parameters row.
+**Implementation:** `core/` v0 (#40). Each row names what `core/` does; the
+constants are in `core/beesensor-config.h`, each citing its Parameters row.
 
 ## Sources
 
@@ -63,33 +58,33 @@ citing its Parameters row.
 <!-- fidelity:sources:end -->
 
 The entries live in [`references.bib`](references.bib); the table is
-generated from it (`fidelity.py bib sources`). [SUF12] is the primary version
-once it is read. [RF15] and [ZSAC13] are the open secondary sources the v0
-rows cite. [ZSAC13] also ran BeeSensor as a comparator; see *Anchor
-candidate*. [W05] is BeeAdHoc, cited for the lineage only.
+generated from it (`fidelity.py bib sources`). [SUF12] is the primary
+source. [RF15] and [ZSAC13] were v0's open secondary sources; [ZSAC13] also
+ran BeeSensor as a comparator (see *Anchor candidate*). [SF07] is the earlier
+paper, unread, for the deviations below. [W05] is BeeAdHoc, cited for the
+lineage only.
 
 ## Which version of BeeSensor
 
-[SUF12] is primary (#25). The open sources describe BeeSensor without
-separating the 2007 and 2012 versions: [RF15] p. 24 and [ZSAC13] p. 3 (its
-reference 16, p. 17) cite [SUF12], while SJET20 §4.2 cites [SF07]. The sources also disagree on the
-agents. [RF15] p. 24 and SJET20 §4.2 list four: packers, scouts, foragers,
-swarms. [ZSAC13] p. 3 lists three and omits swarms. v0 follows the four.
-Reading the papers settles which version each mechanism belongs to (v0.3.0,
-`docs/roadmap.md`).
+[SUF12] is primary (#25). It has four agents: packers, which are static, and
+scouts, foragers and swarms, which are mobile and share one header and
+payload structure ([SUF12] §4.1, p. 42; §3.1). v0 followed the four, as
+[RF15] p. 24 does; [ZSAC13] p. 3 lists three. What [SUF12] changes relative
+to [SF07] is under *Differences between [SF07] and [SUF12]*.
 
 ## Relation to BeeAdHoc
 
-SJET20 §4.2 and IJARCCE13 p. 2963 say foragers are the main workers "as in
-BeeAdHoc" ([W05], swarm-routing/BeeAdHoc). IJARCCE13 p. 2964 says that, like
-BeeAdHoc, BeeSensor uses no HELLO or route-error messages. The differences
-the open sources state:
+Foragers are the main workers, as in BeeAdHoc ([SUF12] §4.1, p. 42; its
+ref. [7]; [W05], swarm-routing/BeeAdHoc), and, like BeeAdHoc, BeeSensor uses
+no HELLO or route-error messages ([SUF12] §4.5.2, p. 45). What it changes:
 
-- forward scouts carry no source route, so their size does not grow with the
-  path (SJET20 §4.2, IJARCCE13 p. 2962);
-- paths go towards a sink (many-to-one) rather than any-to-any ([RF15] p. 24);
-- paths are node-disjoint, chosen by a reward that uses the least residual
-  energy on the path (IJARCCE13 pp. 2962–2963).
+- forward scouts build no source-routing header, so their size does not
+  depend on the path length ([SUF12] §4.1, p. 42);
+- paths go from an event's source to a sink (many-to-one), evaluated as
+  converge-cast and target tracking ([SUF12] §4.2, p. 42; §7, p. 48);
+- paths are node-disjoint: a node takes the first backward scout of a
+  generation only, so it is on one route of a <source, sink> pair
+  ([SUF12] §4.2.2, p. 43; §6, p. 47).
 
 No BeeAdHoc code or value is reused without a row here citing a BeeSensor
 source (rule 12).
@@ -98,58 +93,83 @@ source (rule 12).
 
 | Mechanism | Source | Implementation | Status |
 |---|---|---|---|
-| Four agent types: packers, scouts, foragers, swarms | [RF15] p. 24 | `core/` v0 (`beesensor-router.cc`) | secondary: [RF15]; [ZSAC13] p. 3 lists three (no swarms); SJET20 §4.2 agrees with four |
-| Packers receive and store data packets from the transport layer and hand each to a forager (a route); no forager means no route to a sink | [RF15] p. 24 | `core/` v0 (`beesensor-router.cc`) | secondary: [RF15]; [ZSAC13] p. 3 ("packers locate appropriate foragers for the data packets at the source node") |
-| Route discovery is reactive, on demand: a source with an event and no route launches a forward scout carrying the event in its payload and broadcasts it | [ZSAC13] p. 3 | `core/` v0 (`beesensor-router.cc`) | secondary: [ZSAC13] |
-| Scouts explore new routes to a sink node, as forward and backward scouts | [RF15] p. 24; [ZSAC13] p. 3 | `core/` v0 (`beesensor-router.cc`) | secondary: [RF15], [ZSAC13] |
-| A forward scout carries no source route (fixed size); its header holds scout ID, source ID, minimum remaining energy (initially ∞) and hop count (initially 0) | repo choice: follows IJARCCE13 pp. 2962–2963 (no source route, p. 2962; the header fields, p. 2963) and SJET20 §4.2; no recorded source | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Forward-scout rebroadcast: an intermediate node updates its scout cache and increments the hop count; within HL hops of the source it rebroadcasts unconditionally, beyond HL with probability Pi; it lowers the energy field to its own level if lower | [ZSAC13] p. 3 | `core/` v0 (`beesensor-router.cc`) | secondary: [ZSAC13] for the scout cache, the hop count and the unconditional rebroadcast within a radius of the source; repo choice: the probabilistic rebroadcast beyond HL and the energy minimum follow IJARCCE13 p. 2963 |
-| The sink delivers the event, adds a forwarding entry (path ID, next hop = sink, previous hop = sender), empties the payload, resets the energy field to ∞, writes a unique path ID and turns the scout into a backward scout sent to the previous hop | repo choice: follows IJARCCE13 p. 2963; [ZSAC13] p. 3 says only that small forwarding tables are built as the scout returns | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Backward scouting: each node on the way back adds a forwarding entry from its scout cache, accepts only the first backward scout of a generation (paths node-disjoint), lowers the energy field, and forwards to the previous hop | [ZSAC13] p. 3 | `core/` v0 (`beesensor-router.cc`) | secondary: [ZSAC13] for the forwarding tables built during the scout's return; repo choice: disjointness and the per-generation rule follow IJARCCE13 p. 2963 |
-| Node tables: the source keeps a routing table and a probability distribution table; sink and intermediate nodes keep forwarding tables (path ID, next hop, previous hop) | repo choice: follows IJARCCE13 p. 2963 | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Foragers carry data point-to-point along a path, indexed by path ID (PID) in the forwarding tables; foragers of one path are grouped | [RF15] p. 24; [ZSAC13] p. 3 | `core/` v0 (`beesensor-router.cc`) | secondary: [RF15], [ZSAC13] for point-to-point foragers; repo choice: the PID indexing and the grouping follow SJET20 §4.2 and IJARCCE13 p. 2963 (no bibliographic record) |
-| Path choice at the source is stochastic, by a reward of path length (hops) and the least residual energy on the path | repo choice: follows IJARCCE13 pp. 2962–2963 and SJET20 §4.2 ("selected stochastically at the source node"); the reward's form is a repo choice (Parameters) | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Events generated during route discovery wait in a small event cache at the source | repo choice: follows IJARCCE13 p. 2963 | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Swarms return foragers to the source when they are not piggy-backed on link-layer acknowledgements; foragers wait at the sink, then travel back as one swarm on the reverse links | [RF15] p. 24 | `core/` v0: the sink holds a path's foragers for the sink wait, then sends one `Swarm` to the previous hop; no link-layer piggy-back (the adapter has no hook for it), so every return is a swarm | secondary: [RF15]; detail follows SJET20 §4.2; deviation: no piggy-back |
-| A swarm does not advertise a path whose minimum remaining energy is below pL while better paths exist | repo choice: follows IJARCCE13 p. 2962 | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Loop freedom: a backward scout that reaches a node twice is dropped and its entry flushed | repo choice: follows IJARCCE13 p. 2963 | `core/` v0 (`beesensor-router.cc`) | repo choice |
-| Path maintenance without HELLO or RERR: a path stays valid while it has foragers; with none left it is removed after the wait FORG; forward scouting restarts only when every path is broken and events wait; foragers and forwarding entries expire | repo choice: follows IJARCCE13 p. 2964; [RF15] p. 24 names path maintenance as a phase | `core/` v0: each forager sent counts as outstanding until a swarm returns it. A path with foragers out and no swarm back for FORG is removed; FORG counts from the first send while none was out, then from each swarm's arrival, so a path that keeps returning foragers survives one lost on a lossy link (repo choice). A path idle (no forager sent or returned) for the forager TTL is removed too. Forwarding entries expire after their lifetime unless a forager or swarm refreshes them, taking the sink's waiting foragers with them; one sink-wide timer sends each waiting group's swarm when it is due, so what is pending stays bounded. A new forward scout leaves only when no path is left: on the next event once the last scout went unanswered for the scout timeout, or from a timer while events wait | secondary: [RF15] (the phase); repo choice: the rules |
-| Control packets and their fields as a versioned wire header (golden rule 3) | repo choice: the layout is this repository's (one version byte, little-endian), carrying the fields the rows above name | `core/` v0 (`beesensor-wire.h`): kind byte after the version; energy in 1/10000 of a full battery, 0xFFFF the infinite start value; roundtrip, fail-closed and seeded fuzz tests | repo choice |
+| Four agent types: packers (static), scouts, foragers and swarms (mobile, one header and payload structure) | [SUF12] §4.1, p. 42 | `core/` v0 (`beesensor-router.cc`) | paper |
+| Packers take each event from the upper layer and hand it to a forager (a route); finding none means no route to a sink | [SUF12] §4.1, p. 42 | `core/` v0 (`beesensor-router.cc`: `onEvent`) | paper |
+| Route discovery is reactive: a packer that finds no forager launches a forward scout carrying the event in its payload and broadcasts it | [SUF12] §4.2.1, p. 42 | `core/` v0 (`beesensor-router.cc`: `onEvent`, `newScout`) | paper |
+| Scouts are forward scouts (searching for a sink) and backward scouts (building the path back and reporting its quality) | [SUF12] §4.1, §4.2, p. 42 | `core/` v0 (`beesensor-router.cc`) | paper |
+| Forward-scout header: agent type, scout ID, source ID, minimum remaining energy (initially ∞), hop count (initially 0); no source-routing header | [SUF12] §4.1, §4.2.1, p. 42 | `core/` v0 (`beesensor-wire.h`: `ForwardScout`) | paper |
+| Forward-scout rebroadcast: on the first copy a node increments the hop count; within Hl hops of the source it rebroadcasts unconditionally, beyond with probability pb; it lowers the energy field to its own level if lower | [SUF12] §4.2.1, p. 42 | `core/` v0 (`beesensor-router.cc`: `onForwardScout`); Hl and pb are the Parameters rows HL and Pi | paper |
+| Scout cache: an entry holds source ID, scout ID, previous hop, the rebroadcast flag and the reward R of eq. (1); it is removed when no backward scout comes in time | [SUF12] §4.2.1, eq. 1, Fig. 1, pp. 42–43 | `core/` v0: (source, scout ID) → previous hop, time and an answered mark; no rebroadcast flag or reward; entries expire after the forwarding-entry lifetime | paper; deviation: no rebroadcast flag or reward until the replica rule below is in `core/` (#120) |
+| Replicas of a forward scout: a later copy of the same (source, scout ID) is killed at once if the first copy was dropped; if the first was rebroadcast, the copy's reward (eq. (1)) replaces the entry's previous hop and reward when higher, then the copy is killed | [SUF12] §4.2.1, p. 43 | `core/` v0 drops every later copy unread | paper; not implemented: one `core/` PR (#120) |
+| Reward of a scout copy at an intermediate node: R = E/H, the least remaining energy on the path from the node back to the source over its hops; it ranks replicas and steers backward scouts towards the source | [SUF12] §4.2.1, eq. 1, p. 42; [SUF12] §4.5.1, p. 45 | `core/` v0 computes r = E_min/hops (`reward()`), but at the source, as the path score; intermediate nodes keep none | paper; deviation: used at the source instead of at intermediate nodes until the path choice and replica rows below are in `core/` (#120) |
+| The sink extracts the event and passes it up, adds a forwarding entry (a unique path ID, next hop = the sink, previous hop = the node the scout came from), empties the payload, sets the energy field to ∞, writes the path ID and sends the scout, now a backward scout, to that previous hop | [SUF12] §4.2.2, Fig. 1, p. 43 | `core/` v0 (`beesensor-router.cc`: `onForwardScout`); the sink answers each copy that reaches it from a different neighbour, up to the paths kept per sink, so one generation can open several node-disjoint paths ([SUF12] §4.2 has backward scouts establish multiple paths) | paper; the per-neighbour answer and its cap are v0's reading (Parameters: paths kept) |
+| Backward scouting: a node takes the matching scout-cache entry, adds a forwarding entry (next hop = the sender, the scout's path ID, previous hop = the cached one), flushes the cache entry so no later backward scout of the generation is taken (a node is on one route only), lowers the energy field to its own level if lower, and forwards to the previous hop | [SUF12] §4.2.2, p. 43 | `core/` v0 (`beesensor-router.cc`: `onBackwardScout`); the entry is marked answered instead of flushed, which refuses a later backward scout of the generation the same way | paper |
+| Tables: the source keeps a routing table (source, destination, path ID, next hop, dance number DN_n) and a probability-distribution table of l next-hop neighbours × d sinks; sink and intermediate nodes keep forwarding tables (path ID, next hop, previous hop) | [SUF12] §4.2.2, Fig. 1, pp. 43–44 | `core/` v0: the source's `Path` holds sink, path ID, next hop, hops and least energy, no dance number, and no separate probability table; forwarding tables as the paper | paper; deviation: no DN_n or probability table until the path-choice row is in `core/` (#120) |
+| Path choice at the source: a returning backward scout gives its path a dance number DN_n (eq. (2)) from the path's least remaining energy, the initial energy E_max, a function α(e) of the events waiting in the cache and the constants β, γ, tied to the neighbour n it came from; neighbour n is chosen for sink d with probability ρ_nd = DN_n / Σ DN_j over the l valid next-hop neighbours (eq. (3)) | [SUF12] §4.2.2, eq. 2, eq. 3, pp. 43–44 | `core/` v0 draws one path per event with p_k = r_k / Σ r, r = E_min/hops (`choosePath`) | paper; deviation: v0's reward-proportional draw until a `core/` PR replaces it with eqs. (2)–(3) (#120) |
+| Forager allocation over a window: M events are spread across the paths in proportion to ρ_nd (M·ρ per path), and the probability table is refreshed after every M foragers and when a forager or swarm returns and updates its dance number | [SUF12] §4.3, pp. 44–45 | `core/` v0 draws independently per event and has no window | paper; deviation: until a `core/` PR adds the window (#120) |
+| Events generated during route discovery wait in a small event cache at the source | [SUF12] §4.3, p. 44 | `core/` v0 (`beesensor-router.cc`: `onEvent`; the events wait in the adapter's queue, counted by the core) | paper |
+| Foragers carry events point-to-point along a path, indexed by path ID in the forwarding tables, grouped by path; intermediate nodes make no routing decision | [SUF12] §4.1, p. 42; [SUF12] §4.3, p. 44 | `core/` v0 (`beesensor-router.cc`: `onData`) | paper |
+| Suppression of parallel scouting: while a node scouts, its neighbours do not; they cache their events; when a backward scout returns, the scouting node broadcasts a beacon with its remaining energy, and its neighbours send their events to it as their sink, choosing the beacon with the highest energy | [SUF12] §4.2.3, p. 44; [SUF12] §8.2.3, p. 53 | not in `core/` v0: every source with no path scouts on its own | paper; not implemented: one `core/` PR (#120); it adds a beacon message |
+| Transit foragers: a source that acts as sink for its neighbours extracts their events and passes them up; its application may aggregate them before a packer sends them on | [SUF12] §4.3, p. 44 | not in `core/` v0 | paper; not implemented: follows the parallel-scouting row (the beacon makes a source a sink for its neighbours) |
+| Swarms: foragers return to the source piggy-backed on link-layer acknowledgements, or explicitly in a swarm; a swarm carries every forager of one path ID and travels back on the forwarding tables' previous hops after the foragers waited at the sink | [SUF12] §4.1, p. 42; [SUF12] §4.4, p. 45 | `core/` v0: the sink holds a path's foragers for the sink wait, then sends one `Swarm` to the previous hop; no link-layer piggy-back (the adapter has no hook for it), so every return is a swarm | paper; deviation: no piggy-back |
+| A swarm does not advertise a path whose least remaining energy is below the threshold E_th while better paths exist, so poor paths leave the routing table | [SUF12] §4.4, p. 45 | `core/` v0 (`beesensor-router.cc`: `onSwarm`); E_th is the Parameters row pL | paper |
+| Loop freedom: the reward of eq. (1) steers backward scouts towards the source, and a backward scout that reaches a node a second time is dropped and the node's entry flushed | [SUF12] §4.5.1, p. 45 | `core/` v0 drops and flushes a second visit (`onBackwardScout`); the reward's steering waits on the replica row | paper |
+| Path maintenance without HELLO or RERR: a path is valid while it has foragers; when its dance number reaches zero it is removed after FORAGERWAIT; forward scouting starts only when every path to the sink is broken and events wait; foragers have a TTL and forwarding entries a lifetime | [SUF12] §4.5.2, p. 45 | `core/` v0: with no dance number, each forager sent counts as outstanding until a swarm returns it. A path with foragers out and no swarm back for FORG is removed; FORG counts from the first send while none was out, then from each swarm's arrival, so a path that keeps returning foragers survives one lost on a lossy link. A path idle (no forager sent or returned) for the forager TTL is removed too. Forwarding entries expire after their lifetime unless a forager or swarm refreshes them, taking the sink's waiting foragers with them; one sink-wide timer sends each waiting group's swarm when it is due, so what is pending stays bounded. A new forward scout leaves only when no path is left: on the next event once the last scout went unanswered for the scout timeout, or from a timer while events wait | paper; deviation: v0's trigger is unreturned foragers, not a dance number at zero; checked again when the path-choice row brings DN_n into `core/` (#120) |
+| Hierarchical design: long-haul nodes and an access point above the sensors; ring search (the forward scout's TTL raised per generation until a long-haul node answers, then kept); the nearest long-haul node chosen, ties at random | [SUF12] §6, Fig. 2, pp. 47–48 | not in `core/` v0: a flat network with one sink | paper; not implemented: the benchmark family is flat converge-cast (golden rule 13); a later default-off mechanism if adopted |
+| Formal models of routing overhead and route-discovery probability, which motivate Hl and pb | [SUF12] §5, eq. 4, eq. 12, pp. 45–47 | not in `core/`: analysis, not a mechanism | paper; not implemented: no rule to carry out |
+| Control packets and their fields as a versioned wire header (golden rule 3) | repo choice: [SUF12] §4.2.1 and §4.2.2 give the fields but no layout, field widths or energy unit; the layout is this repository's (one version byte, little-endian) | `core/` v0 (`beesensor-wire.h`): kind byte after the version; energy in 1/10000 of a full battery, 0xFFFF the infinite start value; roundtrip, fail-closed and seeded fuzz tests | repo choice |
 
 ## Parameters
 
 | Parameter | Value | Source | Notes |
 |---|---|---|---|
-| HL, the hop radius of unconditional forward-scout rebroadcast | 2 | repo choice: IJARCCE13 p. 2964 ("nodes … located beyond 2 hops perform stochastic broadcasting"); its Fig. 2 shows HL = 3 as an example | repo choice; IJARCCE13 p. 2963 proposes HL as a function of the estimated source–sink hops (not in v0) |
-| Pi, rebroadcast probability beyond HL | 0.5 | repo choice: no open source gives a value | repo choice; to be measured by A/B |
-| Initial minimum-energy field of a scout | ∞ (residual fraction > 1) | repo choice: IJARCCE13 p. 2963 | repo choice; energy is swarm-core `IEnergy`'s residual fraction in [0, 1], NaN when unknown |
-| Path reward | r = E_min / hops | repo choice: IJARCCE13 p. 2962 says only "a function of the path length (hops) and the least energy level of a node on the path" | repo choice; E_min is the least known reading on the path: an unknown (NaN, no energy model) reading leaves the running minimum unchanged, and a minimum still at its ∞ start value when the path is scored counts as 1. So an unknown reading acts as 1 (a full battery), and a path with no known reading scores 1/hops, never ∞ |
-| Path choice probability | p_k = r_k / Σ r | repo choice: SJET20 §4.2 says "selected stochastically"; the distribution is ours | repo choice |
-| pL, energy floor below which a swarm does not advertise a path | 0.1 | repo choice: IJARCCE13 p. 2962 names pL, no value | repo choice |
-| FORG, wait before removing a path with no foragers | 1 s | repo choice: IJARCCE13 p. 2964 names it, no value | repo choice |
-| Forager wait at the sink before a swarm leaves | 0.5 s | repo choice: SJET20 §4.2 "a certain amount of time", no value | repo choice |
-| Forager TTL; forwarding-entry lifetime | 10 s; 30 s | repo choice: IJARCCE13 p. 2964 names both, no values | repo choice |
-| Event cache size at the source; paths kept per sink | 64 events; 4 paths | repo choice: no open source gives them (golden rule 7: bounded) | repo choice; a sink also opens at most this many paths per scout generation |
-| Scout timeout, after which a new forward scout may replace an unanswered one | 1 s | repo choice: no open source gives one | repo choice |
-| Table caps: scout cache, forwarding table | 256; 256 | repo choice: no open source gives them (golden rule 7: bounded) | repo choice; oldest evicted first |
-| Forward-scout broadcast jitter (ns-3 adapter) | uniform in [0, 10 ms] | repo choice: no open source gives one; 802.11 broadcasts have no acknowledgement, so two relays hidden from each other that rebroadcast the same scout at once collide at every node between them, and a source behind them never reaches the sink | repo choice; `ns3::beesensor::RoutingProtocol` attribute `BroadcastJitter`, drawn from the seeded `Rng()` (org rule 5); not in `core/` |
+| HL, the paper's Hl: the hop radius of unconditional forward-scout rebroadcast | 2 | repo choice: [SUF12] §4.2.1 names Hl and proposes it as a function of the estimated source–sink hops, but gives no value; v0's 2 follows IJARCCE13 p. 2964 | repo choice; a hop-estimate Hl is not in v0 |
+| Pi, the paper's pb: rebroadcast probability beyond Hl | 0.5 | repo choice: [SUF12] §4.2.1 names pb and §8.2.3 says it was raised relative to [SF07], but neither gives a value | repo choice; to be measured by A/B |
+| Initial minimum-energy field of a forward scout, and its reset at the sink | ∞ (residual fraction > 1) | [SUF12] §4.2.1, p. 42; [SUF12] §4.2.2, p. 43 | energy is swarm-core `IEnergy`'s residual fraction in [0, 1], NaN when unknown (golden rule 11); ∞ is the wire value 0xFFFF |
+| Reward of a scout copy, R_is | E_is / H_is | [SUF12] §4.2.1, eq. 1, p. 42 | E_is: least remaining energy on the path from node i to source s; H_is: its hops. [SUF12] reports comparing it with R = E in simulation. v0 uses it as the source's path score (`reward()`: an unknown reading acts as a full battery); see the Mechanisms reward row |
+| Dance number of the path through neighbour n, DN_n | ⌈ \|β − (E_max − E^r_pid)\| / γ × α(e) ⌉ | [SUF12] §4.2.2, eq. 2, p. 43 | E^r_pid: the path's least remaining energy, from the backward scout. [SUF12] says DN_n falls as E_max − E^r_pid grows and rises with α(e); the absolute value makes it fall only while E_max − E^r_pid ≤ β (with β = γ = α(e) = 1, deficits 1 and 2 give 0 and 1), so the stated behaviour over every energy level needs β ≥ E_max. Not in v0 |
+| Path choice probability, ρ_nd | DN_n / Σ_{j=1..l} DN_j | [SUF12] §4.2.2, eq. 3, p. 44 | over the l valid next-hop neighbours for sink d. v0 uses p_k = r_k / Σ r per event (deviation, Mechanisms: path choice) |
+| β, γ, the dance-number constants | — | unknown | [SUF12] §4.2.2 calls them user-defined constants and gives no values; `core/` needs them with the path-choice PR, which makes them repo choices here |
+| α(e), the events-waiting factor of the dance number | — | unknown | [SUF12] §4.2.2: a function of the number of events waiting in the cache, larger when more wait; no form given |
+| E_max, the initial (maximum) energy in eq. (2) | — | unknown | [SUF12] §4.2.2 uses absolute levels; with `IEnergy`'s residual fraction, a full battery is 1. Settled with the path-choice PR |
+| M, the forager window | — | unknown | [SUF12] §4.3 gives none; `core/` needs it with the window PR |
+| pL, the paper's E_th: energy floor below which a swarm does not advertise a path | 0.1 | repo choice: [SUF12] §4.4 names E_th, no value | repo choice; a residual fraction |
+| FORG, the paper's FORAGERWAIT: wait before removing a path | 1 s | repo choice: [SUF12] §4.5.2 names FORAGERWAIT, no value | repo choice; v0 starts it from unreturned foragers (Mechanisms: path maintenance) |
+| Forager wait at the sink before a swarm leaves | 0.5 s | repo choice: [SUF12] §4.1 has foragers wait at the sink for a time it does not give | repo choice |
+| Forager TTL; forwarding-entry lifetime | 10 s; 30 s | repo choice: [SUF12] §4.5.2 names both, no values | repo choice; v0's scout-cache entries share the forwarding-entry lifetime ([SUF12] §4.2.1 gives no value for theirs) |
+| Event cache size at the source; paths kept per sink | 64 events; 4 paths | repo choice: [SUF12] §4.3 calls the cache small and gives no size, and gives no path count (golden rule 7: bounded) | repo choice; a sink also opens at most this many paths per scout generation |
+| Scout timeout, after which a new forward scout may replace an unanswered one | 1 s | repo choice: [SUF12] gives no re-scouting wait | repo choice |
+| Table caps: scout cache, forwarding table | 256; 256 | repo choice: [SUF12] gives no table sizes (golden rule 7: bounded) | repo choice; oldest evicted first |
+| Forward-scout broadcast jitter (ns-3 adapter) | uniform in [0, 10 ms] | repo choice: [SUF12] gives none (its Prowler MAC is not ns-3's); 802.11 broadcasts have no acknowledgement, so two relays hidden from each other that rebroadcast the same scout at once collide at every node between them, and a source behind them never reaches the sink | repo choice; `ns3::beesensor::RoutingProtocol` attribute `BroadcastJitter`, drawn from the seeded `Rng()` (org rule 5); not in `core/` |
 
 ## Anchor candidate
 
 | Trend | Scenario | Metric | Comparators | Source |
 |---|---|---|---|---|
-| BeeSensor has the least energy consumption among the bee algorithms surveyed | not stated in [RF15] | energy consumption | the surveyed bee algorithms | [RF15] Table 2 |
-| In a static converge-cast scenario, BeeSensor delivers 90.9 % of events at 18.97 J total energy against EEABR's 92.4 % at 16.66 J and SC's 68.7 % at 14.95 J | RMASE, random topologies of 9–100 nodes, 512-bit events at 4/s per source, 100 s, 10 runs | success rate, energy consumption, energy efficiency | EEABR, SC (ant-based), IEEABR | [ZSAC13] Table 1, Table 2 |
+| In static converge-cast, BeeSensor has the least control overhead of the four protocols at every size; its packet-delivery ratio is below FP-Ant's at every size, above EEABR's at every size, and above AODV's at 49 nodes and from 100 nodes up (below it at 64 and 81); its lifetime is at or above AODV's up to 121 nodes and one point below at 144 | Prowler; 49, 64, 81, 100, 121, 144 nodes placed at random at the density of 49 nodes in 140 m × 140 m; 35 m range; symmetric links; multiple sources, one sink; 512-bit events at 1/s; 20 J initial energy; 300 s; 10 runs | packet-delivery ratio, control overhead (control bits per Kbit delivered), lifetime (mean minus standard deviation of remaining energy, %) | FP-Ant, EEABR, AODV | [SUF12] §7, p. 48; [SUF12] §8.1, Table 1, Table 2, pp. 49–51 |
+| In a static converge-cast scenario, BeeSensor delivers 90.9 % of events at 18.97 J total energy against EEABR's 92.4 % at 16.66 J and SC's 68.7 % at 14.95 J (a third-party re-implementation) | RMASE, random topologies of 9–100 nodes, 512-bit events at 4/s per source, 100 s, 10 runs | success rate, energy consumption, energy efficiency | EEABR, SC (ant-based), IEEABR | [ZSAC13] Table 1, Table 2 |
 
-**Not chosen yet; the anchor gate stays open.** The open sources disagree on
-BeeSensor's energy. [RF15] Table 2 and IJARCCE13 p. 2964 report it as the least
-consumer (against AODV and FP-Ant in IJARCCE13). [ZSAC13] Table 2, a
-re-implementation in RMASE, has it consuming more than EEABR and SC in
-converge-cast, and far more in target tracking (Table 3). The anchor is
-[SUF12]'s own trend once the paper is read. Until then, v0's numbers are not
-benchmark results (swarm-routing/.github#881); v0.1.0, released on the
+**Not chosen yet; the anchor gate stays open.** The first row is [SUF12]'s
+own evaluation, the anchor candidate (#120). It is the maintainer's to
+accept, after the maintainer's own review of this sheet against [SUF12]
+(golden rule 10); only then is it pre-registered. [SUF12] compares no other
+bee algorithm, so v0's candidate from [RF15] Table 2 (the least energy among the
+bee algorithms surveyed) is withdrawn: [SUF12] does not make that claim.
+The second row is a re-implementation by others, kept for reference.
+Until an anchor is reproduced, no number from this implementation is a
+benchmark result (swarm-routing/.github#881); v0.1.0, released on the
 maintainer's word before the gates (#113), changes none of this.
 
 ## Differences between [SF07] and [SUF12]
 
-None recorded: neither paper has been read (#25).
+[SF07] is unread; what [SUF12] says it changed relative to [SF07] (its
+ref. [26]):
+
+- pb, the rebroadcast probability beyond Hl, was raised, on the insight of
+  the route-optimality model (eq. (12)) ([SUF12] §8.2.3, p. 53);
+- suppression of parallel scouting was added to pay for the extra control
+  overhead of the higher pb ([SUF12] §8.2.3, p. 53; §4.2.3, p. 44);
+- the hierarchical design with long-haul nodes and ring search is new in
+  [SUF12] §6, pp. 47–48, motivated by its §5 models.
+
+Anything else that differs waits on reading [SF07] (#25).
