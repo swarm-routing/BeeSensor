@@ -71,9 +71,12 @@ struct Path {
 };
 
 /// The reward of [SUF12] eq. (1), R = E/H (fidelity.md, Parameters: reward of
-/// a scout copy): least residual energy over hop count; an unset energy reads
-/// as 1.
-double reward(const Path& p);
+/// a scout copy): least residual energy (wire units; unset reads as 1) over hop
+/// count (at least 1).
+double reward(std::uint16_t energy, std::uint8_t hops);
+inline double reward(const Path& p) {
+    return reward(p.energy, p.hops);
+}
 
 /// The dance number of [SUF12] eq. (2), DN = ceil(|beta - (E_max - E)| / gamma
 /// * alpha(e)), for a path whose least residual energy is `energy` (wire units;
@@ -132,6 +135,17 @@ private:
         NodeAddress prevHop = swarm::core::kInvalidAddress;
         Time at = 0;
         bool answered = false;  ///< a backward scout of this generation passed
+        /// The first copy was rebroadcast ([SUF12] §4.2.1's rebroadcast flag);
+        /// if not, every later copy is killed unread.
+        bool rebroadcast = false;
+        /// R of [SUF12] eq. (1) for the copy prevHop names: the least residual
+        /// energy back to the source over its hops.
+        double reward = 0;
+        /// Hops back to the source: of the first copy, and of the copy
+        /// prevHop names; a backward scout's path length is corrected by
+        /// their difference when a shorter replica took over.
+        std::uint8_t firstHops = 0;
+        std::uint8_t hops = 0;
     };
     struct SinkGeneration {
         std::vector<NodeAddress> neighbours;  ///< one backward scout each

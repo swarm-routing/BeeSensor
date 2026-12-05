@@ -77,6 +77,39 @@ void TestForwardScoutRebroadcastRule(Checker& c) {
              "beyond HL a draw below Pi rebroadcasts");
 }
 
+void TestScoutReplicaKeepsTheBetterPreviousHop(Checker& c) {
+    // [SUF12] §4.2.1: a later copy is killed; if the first was rebroadcast, a
+    // copy with a higher reward R = E/H (eq. (1)) takes over its previous hop
+    Solo s;
+    s.energy.level = 0.4;
+    s.rng.fixed = 0.1;  // below Pi: the first copy is rebroadcast
+    auto first = s.router.onForwardScout(ForwardScout{1, 0, 3, 2000}, 5);  // R = 0.2 / 4
+    c.expect(first.size() == 1 && first[0].action == RouteAction::Broadcast, "first copy goes on");
+    auto better = s.router.onForwardScout(ForwardScout{1, 0, 1, 9000}, 6);  // R = 0.4 / 2
+    c.expect(better.size() == 1 && better[0].action == RouteAction::Drop, "the replica is killed");
+    s.router.onForwardScout(ForwardScout{1, 0, 0, 1000}, 7);  // R = 0.1 / 1: not better
+    auto back = s.router.onBackwardScout(BackwardScout{1, 0, 9, 11, 5, kEnergyUnset}, 8);
+    c.expect(back.action == RouteAction::Unicast && back.nextHop == 6,
+             "the backward scout follows the higher-reward replica's previous hop (" +
+                 std::to_string(back.nextHop) + ")");
+    if (back.message) {
+        // the sink counted 5 hops along the first copy (4 of them back to the
+        // source from here); the replica's side is 2: the path is 5 - 4 + 2
+        c.expect(std::get<BackwardScout>(*back.message).hops == 3,
+                 "the backward scout carries the chosen route's hop count (" +
+                     std::to_string(std::get<BackwardScout>(*back.message).hops) + ")");
+    }
+
+    // a first copy that was dropped kills every replica, better or not
+    s.rng.fixed = 0.9;  // above Pi, beyond HL: dropped
+    s.router.onForwardScout(ForwardScout{2, 0, 5, 1000}, 5);
+    s.router.onForwardScout(ForwardScout{2, 0, 0, 9000}, 6);
+    s.rng.fixed = 0.1;
+    auto stale = s.router.onBackwardScout(BackwardScout{2, 0, 9, 12, 5, kEnergyUnset}, 8);
+    c.expect(stale.nextHop == 5, "a dropped first copy keeps its own previous hop (" +
+                                     std::to_string(stale.nextHop) + ")");
+}
+
 void TestSinkAnswersEachNeighbour(Checker& c) {
     Config config;
     config.maxPaths = 2;

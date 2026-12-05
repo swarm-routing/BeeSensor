@@ -10,7 +10,7 @@ namespace beesensor::core::test {
 
 namespace {
 
-constexpr std::array<NamedTest, 29> kTests{{
+constexpr std::array<NamedTest, 30> kTests{{
     {"skeleton: version() is the package's", TestVersionIsThePackages},
     {"skeleton: swarm-core's energy port is reachable", TestSwarmCoreReachable},
     {"wire: roundtrip, sizes, little-endian", TestWireRoundtrip},
@@ -20,6 +20,8 @@ constexpr std::array<NamedTest, 29> kTests{{
     {"packer: a forward scout, then the event cache, then drop", TestPackerLaunchesScoutThenQueues},
     {"forward scout: within HL always, beyond with Pi; duplicates dropped",
      TestForwardScoutRebroadcastRule},
+    {"forward scout: a better replica takes over the previous hop (eq. 1)",
+     TestScoutReplicaKeepsTheBetterPreviousHop},
     {"sink: delivers once, one backward scout per neighbour", TestSinkAnswersEachNeighbour},
     {"backward scout: node-disjoint and loop-free", TestBackwardScoutDisjointAndLoopFree},
     {"line: discovery, foragers, swarm", TestLineEndToEnd},
