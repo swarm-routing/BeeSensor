@@ -298,6 +298,22 @@ void TestForagerWindowSplit(Checker& c) {
         viaOther += s.router.onEvent().decision.nextHop == 2 ? 1 : 0;
     c.expect(viaOther == 2, "the swarm's return starts a new window, split 2 and 2 (" +
                                 std::to_string(viaOther) + " via the other path)");
+
+    // a split that is not whole: M = 3 over equal dance numbers gives 1.5 each;
+    // the tied remainder goes to the older path, in every window
+    Config three;
+    three.foragerWindow = 3;
+    Solo e(false, three);
+    e.router.onEvent();
+    e.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 2, 9000}, 1);  // older
+    e.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 9000}, 2);  // newer, same DN
+    e.rng.fixed = 0.0;
+    int viaOlder = 0;
+    for (int i = 0; i < 6; ++i)
+        viaOlder += e.router.onEvent().decision.nextHop == 1 ? 1 : 0;
+    c.expect(viaOlder == 4, "two windows of M = 3 send 2 + 2 via the older path, 1 + 1 via the "
+                            "newer (" +
+                                std::to_string(viaOlder) + " via the older)");
 }
 
 void TestEnergyFloorDropsPath(Checker& c) {
