@@ -243,6 +243,29 @@ void TestChoiceByDanceNumber(Checker& c) {
                                 std::to_string(a2.dance) + ")");
 }
 
+void TestPathRetentionByDanceNumber(Checker& c) {
+    // the path cap's eviction and the E_th floor's "better path" compare
+    // dance numbers, not eq. (1)'s reward
+    Config one;
+    one.maxPaths = 1;
+    Solo s(false, one);
+    s.router.onEvent();
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 3000}, 1);  // DN 3, R 0.3
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 6, 9000}, 2);  // DN 9, R 0.15
+    const auto& kept = s.router.paths();
+    c.expect(kept.size() == 1 && kept[0].pathId == 202,
+             "at the cap, the higher dance number replaces the higher reward");
+
+    Solo f;
+    f.router.onEvent();
+    f.router.onBackwardScout(BackwardScout{1, 10, 9, 301, 30, 9000}, 1);  // DN 9, R 0.03
+    f.router.onBackwardScout(BackwardScout{1, 10, 9, 302, 1, 9000}, 2);
+    f.router.onSwarm(Swarm{10, 9, 302, 0, 1, 500}, 2);  // below pL: DN 1, R 0.05
+    const auto& left = f.router.paths();
+    c.expect(left.size() == 1 && left[0].pathId == 301,
+             "below pL, a path goes when another has a higher dance number, whatever its reward");
+}
+
 void TestEnergyFloorDropsPath(Checker& c) {
     Net net(4, {{0, 1}, {0, 2}, {1, 3}, {2, 3}}, {3});
     net.energies[1]->level = 0.9;
