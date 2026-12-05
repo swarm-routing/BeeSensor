@@ -34,6 +34,7 @@ void TestWireFuzz(Checker& c);
 void TestEnergyUnits(Checker& c);
 void TestPackerLaunchesScoutThenQueues(Checker& c);
 void TestForwardScoutRebroadcastRule(Checker& c);
+void TestScoutReplicaKeepsTheBetterPreviousHop(Checker& c);
 void TestSinkAnswersEachNeighbour(Checker& c);
 void TestBackwardScoutDisjointAndLoopFree(Checker& c);
 void TestLineEndToEnd(Checker& c);

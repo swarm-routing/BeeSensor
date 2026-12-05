@@ -28,9 +28,8 @@ const char* kindName(std::uint8_t kind) {
     return swarm::core::findKindName(kKindNames, kind);
 }
 
-double reward(const Path& p) {
-    const double hops = std::max<double>(1.0, p.hops);
-    return energyFromWire(p.energy) / hops;
+double reward(std::uint16_t energy, std::uint8_t hops) {
+    return energyFromWire(energy) / std::max<double>(1.0, hops);
 }
 
 std::uint32_t danceNumber(std::uint16_t energy, std::size_t waiting, const Config& config) {
@@ -298,15 +297,27 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
         return out;
     }
 
+    s.energy = minEnergy(s.energy, ownEnergy());
     auto cached = scoutCache_.find(gen);
     if (cached != scoutCache_.end()) {
-        out.push_back(Decision::drop());  // a duplicate: rebroadcast once only
+        // a replica ([SUF12] §4.2.1): killed; if the first copy was
+        // rebroadcast and no backward scout has used the entry yet, a copy
+        // with a higher reward (eq. (1)) takes over its previous hop
+        ScoutEntry& e = cached->second;
+        const double r = reward(s.energy, s.hops);
+        if (e.rebroadcast && !e.answered && r > e.reward) {
+            e.prevHop = from;
+            e.reward = r;
+        }
+        out.push_back(Decision::drop());
         return out;
     }
     rememberScout(gen, from);
-    s.energy = minEnergy(s.energy, ownEnergy());
     const bool rebroadcast =
         s.hops <= config_.unconditionalHops || rng_.uniform() < config_.rebroadcastProbability;
+    ScoutEntry& entry = scoutCache_[gen];
+    entry.rebroadcast = rebroadcast;
+    entry.reward = reward(s.energy, s.hops);
     if (rebroadcast) {
         out.push_back(Decision::broadcast(s));
         sent(Kind::ForwardScout, true);
