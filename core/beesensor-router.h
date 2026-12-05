@@ -141,6 +141,11 @@ private:
         /// R of [SUF12] eq. (1) for the copy prevHop names: the least residual
         /// energy back to the source over its hops.
         double reward = 0;
+        /// Hops back to the source: of the first copy, and of the copy
+        /// prevHop names; a backward scout's path length is corrected by
+        /// their difference when a shorter replica took over.
+        std::uint8_t firstHops = 0;
+        std::uint8_t hops = 0;
     };
     struct SinkGeneration {
         std::vector<NodeAddress> neighbours;  ///< one backward scout each

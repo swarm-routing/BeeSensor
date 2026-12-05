@@ -308,6 +308,7 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
         if (e.rebroadcast && !e.answered && r > e.reward) {
             e.prevHop = from;
             e.reward = r;
+            e.hops = s.hops;
         }
         out.push_back(Decision::drop());
         return out;
@@ -318,6 +319,8 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
     ScoutEntry& entry = scoutCache_[gen];
     entry.rebroadcast = rebroadcast;
     entry.reward = reward(s.energy, s.hops);
+    entry.firstHops = s.hops;
+    entry.hops = s.hops;
     if (rebroadcast) {
         out.push_back(Decision::broadcast(s));
         sent(Kind::ForwardScout, true);
@@ -383,6 +386,10 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
     addForwarding(key, Forwarding{from, cached->second.prevHop, now()});
     BackwardScout b = scout;
     b.energy = minEnergy(b.energy, ownEnergy());
+    // the sink counted the first copy's hops; a replica that took over this
+    // entry's previous hop shortens (or lengthens) the source side by its own
+    const int corrected = int{b.hops} - int{cached->second.firstHops} + int{cached->second.hops};
+    b.hops = static_cast<std::uint8_t>(std::clamp(corrected, 1, 0xFF));
     sent(Kind::BackwardScout, false);
     return Decision::unicast(cached->second.prevHop, b);
 }

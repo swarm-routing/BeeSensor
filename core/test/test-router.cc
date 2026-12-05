@@ -92,6 +92,13 @@ void TestScoutReplicaKeepsTheBetterPreviousHop(Checker& c) {
     c.expect(back.action == RouteAction::Unicast && back.nextHop == 6,
              "the backward scout follows the higher-reward replica's previous hop (" +
                  std::to_string(back.nextHop) + ")");
+    if (back.message) {
+        // the sink counted 5 hops along the first copy (4 of them back to the
+        // source from here); the replica's side is 2: the path is 5 - 4 + 2
+        c.expect(std::get<BackwardScout>(*back.message).hops == 3,
+                 "the backward scout carries the chosen route's hop count (" +
+                     std::to_string(std::get<BackwardScout>(*back.message).hops) + ")");
+    }
 
     // a first copy that was dropped kills every replica, better or not
     s.rng.fixed = 0.9;  // above Pi, beyond HL: dropped
