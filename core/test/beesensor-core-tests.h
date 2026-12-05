@@ -42,6 +42,7 @@ void TestPathLostWithoutSwarm(Checker& c);
 void TestIdlePathExpires(Checker& c);
 void TestDisjointPathsOnDiamond(Checker& c);
 void TestStochasticChoiceByReward(Checker& c);
+void TestChoiceByDanceNumber(Checker& c);
 void TestEnergyFloorDropsPath(Checker& c);
 void TestTablesAreBounded(Checker& c);
 void TestDeterminism(Checker& c);

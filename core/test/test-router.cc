@@ -200,9 +200,42 @@ void TestStochasticChoiceByReward(Checker& c) {
         net.run();
         net.advance(net.clock.t + 0.6);
     }
-    // p(rich) = 0.9 / (0.9 + 0.3) = 0.75
-    c.expect(viaRich > 260 && viaRich < 340,
-             "events split by reward (" + std::to_string(viaRich) + " of 400 on the richer path)");
+    // equal hops: DN 9 against 3, rho(rich) = 9 / (9 + 3) = 0.75 ([SUF12] eq. (3))
+    c.expect(viaRich > 260 && viaRich < 340, "events split by dance number (" +
+                                                 std::to_string(viaRich) +
+                                                 " of 400 on the richer path)");
+}
+
+void TestChoiceByDanceNumber(Checker& c) {
+    // [SUF12] §4.2.2: DN_n by eq. (2) when the backward scout reaches the
+    // source, the next hop drawn by eq. (3); hops play no part at the source
+    c.expect(danceNumber(kEnergyUnset, 0, Config{}) == 10 && danceNumber(9000, 0, Config{}) == 9 &&
+                 danceNumber(0, 5, Config{}) == 0,
+             "eq. (2) with beta = 1, gamma = 0.1, alpha(e) = 1 + e: 10 * E * (1 + e), rounded up");
+    Solo s;
+    s.router.onEvent();  // the scout carries the first event
+    s.router.onEvent();  // two more wait: alpha(e) = 3
+    s.router.onEvent();
+    // B first, while two events wait: long and rich; then A: short and poor
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 6, 9000}, 2);
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 3000}, 1);
+    const auto& paths = s.router.paths();
+    c.expect(paths.size() == 2, "two paths");
+    if (paths.size() != 2) return;
+    const Path& b = paths[0].pathId == 202 ? paths[0] : paths[1];
+    const Path& a = paths[0].pathId == 202 ? paths[1] : paths[0];
+    c.expect(b.dance == 27, "B dances ceil(0.9 / 0.1 * 3) = 27 (" + std::to_string(b.dance) + ")");
+    c.expect(a.dance == 3,
+             "A, with nothing waiting, ceil(0.3 / 0.1) = 3 (" + std::to_string(a.dance) + ")");
+    c.expect(reward(a) > reward(b), "eq. (1) would prefer the short path A");
+    // rho(B) = 27 / 30: a draw of 0.4 lands on B; by reward (rho(A) = 2/3) it lands on A
+    s.rng.fixed = 0.4;
+    c.expect(s.router.onEvent().decision.nextHop == 2, "eq. (3) sends the forager by DN, to B");
+    s.router.onSwarm(Swarm{10, 9, 101, 0, 1, 9000}, 1);
+    const auto& after = s.router.paths();
+    const Path& a2 = after[0].pathId == 101 ? after[0] : after[1];
+    c.expect(a2.dance == 9, "a returning swarm recomputes A's dance number from its energy (" +
+                                std::to_string(a2.dance) + ")");
 }
 
 void TestEnergyFloorDropsPath(Checker& c) {

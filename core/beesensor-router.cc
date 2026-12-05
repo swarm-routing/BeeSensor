@@ -33,6 +33,18 @@ double reward(const Path& p) {
     return energyFromWire(p.energy) / hops;
 }
 
+std::uint32_t danceNumber(std::uint16_t energy, std::size_t waiting, const Config& config) {
+    constexpr double kEmax = 1.0;    // a full battery, in IEnergy's residual fraction
+    constexpr double kCap = 0xFFFF;  // bounded, whatever beta and gamma are
+    constexpr double kSlack = 1e-9;  // 0.9 / 0.1 is 9.000000000000002 in doubles
+    if (!(config.danceGamma > 0)) return 0;
+    const double alpha = 1.0 + static_cast<double>(waiting);
+    const double x =
+        std::abs(config.danceBeta - (kEmax - energyFromWire(energy))) / config.danceGamma * alpha;
+    if (!(x > kSlack)) return 0;
+    return static_cast<std::uint32_t>(std::min(kCap, std::ceil(x - kSlack)));
+}
+
 Router::Router(NodeAddress self, bool isSink, const Config& config, swarm::core::IClock& clock,
                swarm::core::IRng& rng, swarm::core::ITimerScheduler& timers,
                const swarm::core::IEnergy* energy)
@@ -110,12 +122,13 @@ Path* Router::choosePath() {
     if (paths_.empty()) return nullptr;
     double total = 0;
     for (const Path& p : paths_)
-        total += reward(p);
+        total += p.dance;
     if (total <= 0) return &paths_.front();
-    // fidelity.md, Parameters: path choice probability p_k = r_k / sum r
+    // [SUF12] eq. (3): rho_nd = DN_n / sum_j DN_j (fidelity.md, Parameters:
+    // path choice probability)
     double pick = rng_.uniform() * total;
     for (Path& p : paths_) {
-        pick -= reward(p);
+        pick -= p.dance;
         if (pick < 0) return &p;
     }
     return &paths_.back();
@@ -265,8 +278,8 @@ void Router::addPath(const Path& p) {
     if (paths_.size() >= config_.maxPaths) {
         auto worst =
             std::min_element(paths_.begin(), paths_.end(),
-                             [](const Path& a, const Path& b) { return reward(a) < reward(b); });
-        if (reward(*worst) >= reward(p)) return;
+                             [](const Path& a, const Path& b) { return a.dance < b.dance; });
+        if (worst->dance >= p.dance) return;
         if (observer_) observer_->onRouteChanged(worst->sink, worst->nextHop, false);
         paths_.erase(worst);
     }
@@ -287,6 +300,7 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
         p.nextHop = from;
         p.hops = scout.hops;
         p.energy = scout.energy;
+        p.dance = danceNumber(p.energy, queuedEvents_, config_);  // [SUF12] eq. (2)
         p.lastActive = now();
         addPath(p);
         searching_ = false;
@@ -402,11 +416,13 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
         p->lastActive = now();
         p->hops = swarm.hops;
         p->energy = swarm.energy;
+        // [SUF12] §4.3: a returning swarm updates the path's dance number
+        p->dance = danceNumber(p->energy, queuedEvents_, config_);
         // fidelity.md, Parameters: pL; dropped only when a better path exists
         if (energyFromWire(p->energy) < config_.energyFloor) {
-            const double r = reward(*p);
+            const std::uint32_t dance = p->dance;
             const bool better = std::any_of(paths_.begin(), paths_.end(),
-                                            [&](const Path& q) { return reward(q) > r; });
+                                            [&](const Path& q) { return q.dance > dance; });
             if (better) {
                 if (observer_) observer_->onRouteChanged(p->sink, p->nextHop, false);
                 paths_.erase(p);
