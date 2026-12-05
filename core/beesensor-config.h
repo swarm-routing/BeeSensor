@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 // SPDX-License-Identifier: MIT OR GPL-2.0-only
 //
-// BeeSensor's protocol constants, v0. Each default cites its row of
-// docs/fidelity.md ("Parameters"); every one is a repo choice, since the open
-// sources name these quantities but give no values (the papers are closed and
-// unread: the sheet's v0, swarm-routing/.github#881). Times are in seconds.
+// BeeSensor's protocol constants. Each default cites its row of
+// docs/fidelity.md ("Parameters"): every one is a repo choice, since [SUF12]
+// (https://doi.org/10.1016/j.ins.2012.02.024) names these quantities but gives
+// no values. Times are in seconds.
 #ifndef BEESENSOR_CONFIG_H
 #define BEESENSOR_CONFIG_H
 
@@ -22,6 +22,13 @@ struct Config {
     /// pL: a path whose least residual energy falls below this is dropped when
     /// a better path exists (fidelity.md, Parameters: pL).
     double energyFloor = 0.1;
+    /// beta: the dance-number constant of [SUF12] eq. (2). 1, a full battery
+    /// (E_max in residual fractions), makes |beta - (E_max - E)| the path's
+    /// least residual energy E (fidelity.md, Parameters: beta, gamma).
+    double danceBeta = 1.0;
+    /// gamma: the dance-number divisor of [SUF12] eq. (2); a full path with no
+    /// event waiting dances 1 / gamma (fidelity.md, Parameters: beta, gamma).
+    double danceGamma = 0.1;
     /// FORG: how long sent foragers may stay unreturned before their path is
     /// removed (fidelity.md, Parameters: FORG).
     double foragerReturnWait = 1.0;

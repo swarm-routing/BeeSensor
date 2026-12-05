@@ -56,6 +56,9 @@ struct Path {
     NodeAddress nextHop = swarm::core::kInvalidAddress;
     std::uint8_t hops = 0;
     std::uint16_t energy = kEnergyUnset;
+    /// DN_n, the path's dance number ([SUF12] eq. (2)): set by the backward
+    /// scout, recomputed by every swarm that returns.
+    std::uint32_t dance = 0;
     std::uint32_t outstanding = 0;  ///< foragers sent, not yet back
     /// When FORG starts counting: the first send while none was out, then each
     /// swarm's arrival. A path that keeps returning foragers survives a lost
@@ -64,9 +67,17 @@ struct Path {
     Time lastActive = 0;  ///< last forager sent or returned
 };
 
-/// The path reward (fidelity.md, Parameters: path reward): least residual
-/// energy over hop count; an unset energy reads as 1.
+/// The reward of [SUF12] eq. (1), R = E/H (fidelity.md, Parameters: reward of
+/// a scout copy): least residual energy over hop count; an unset energy reads
+/// as 1.
 double reward(const Path& p);
+
+/// The dance number of [SUF12] eq. (2), DN = ceil(|beta - (E_max - E)| / gamma
+/// * alpha(e)), for a path whose least residual energy is `energy` (wire units;
+/// unset reads as 1) while `waiting` events wait at the source. E_max is 1, a
+/// full battery; alpha(e) = 1 + e (fidelity.md, Parameters: dance number,
+/// alpha(e), E_max). Capped at 0xFFFF.
+std::uint32_t danceNumber(std::uint16_t energy, std::size_t waiting, const Config& config);
 
 class Router {
 public:
