@@ -18,8 +18,8 @@ This page is the project's flow and its index.
 | | |
 |---|---|
 | Published as | RCAPA does not apply yet: nothing is released, so no other project consumes a version. It applies from the first release on |
-| ID prefix | none yet: one is added to CONTRIBUTING's prefix table with the first release (CONTRIBUTING "RCAPA") |
-| Ticket | an issue in swarm-routing/BeeSensor, form *Regression in a release (RCAPA)*, title `[rcapa] <PREFIX>-NNN <short description>` (the prefix above, once assigned), labels `rcapa` and `bug` |
+| ID prefix | `BSN` (CONTRIBUTING's prefix table in swarm-routing/.github, "RCAPA") |
+| Ticket | an issue in swarm-routing/BeeSensor, form *Regression in a release (RCAPA)*, title `[rcapa] BSN-NNN <short description>`, labels `rcapa` and `bug` |
 | Verified by | from the first release: the consumer's failing check on the new version against the old one, and this repository's own required checks |
 | Corrective action | from the first release: the fix with its test, then a patch release (CONTRIBUTING "Cutting a release") |
 | Preventive action | from the first release: the check that would have caught it before the release, added to CI |
