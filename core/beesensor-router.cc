@@ -53,6 +53,7 @@ Router::Router(NodeAddress self, bool isSink, const Config& config, swarm::core:
     config_.maxPaths = std::max<std::size_t>(1, config_.maxPaths);
     config_.scoutCacheSize = std::max<std::size_t>(1, config_.scoutCacheSize);
     config_.forwardingTableSize = std::max<std::size_t>(1, config_.forwardingTableSize);
+    config_.beaconTableSize = std::max<std::size_t>(1, config_.beaconTableSize);
 }
 
 std::uint16_t Router::ownEnergy() const {
@@ -292,6 +293,13 @@ void Router::onRetry() {
     retryArmed_ = false;
     expire();
     if (queuedEvents_ == 0 || !paths_.empty()) return;  // nothing waits, or a path came
+    if (config_.scoutSuppression && deferring_ && deferUntil_ > retryDue_) {
+        // a neighbour's scout holds the suppression wait past this retry: the
+        // deferral timer scouts when the wait ends with no beacon (deadlines
+        // compared, not now(), #92)
+        armDeferTimer();
+        return;
+    }
     // The timer was armed for this search's timeout, so firing means it has
     // come: no comparison with now(), which a scheduler that rounds deadlines
     // may put a fraction of a tick early, re-arming at zero delay forever (#92).
@@ -657,7 +665,7 @@ Decision Router::onBeacon(const Beacon& beacon, NodeAddress /*from*/) {
     // one entry per beaconing neighbour, the newest last; the oldest goes
     // first at the cap (golden rule 7)
     std::erase_if(beacons_, [&](const BeaconEntry& e) { return e.node == beacon.source; });
-    if (beacons_.size() >= std::max<std::size_t>(1, config_.beaconTableSize)) {
+    if (beacons_.size() >= config_.beaconTableSize) {
         beacons_.erase(beacons_.begin());
     }
     beacons_.push_back(BeaconEntry{beacon.source, beacon.energy, now()});

@@ -112,6 +112,10 @@ public:
 
     /// The packer: one event generated at this node.
     EventDecision onEvent();
+    /// The packer for an event a transit forager brought ([SUF12] §4.3), as
+    /// onData does for it: it never leaves on a beacon (one transit hop). The
+    /// host calls it again for such an event it held (Queue).
+    EventDecision onTransitEvent() { return pack(true); }
     /// A forward scout from neighbour `from`. A sink returns Deliver (for the
     /// first copy of a generation) and/or Unicast backward scouts.
     std::vector<Decision> onForwardScout(const ForwardScout& scout, NodeAddress from);
@@ -129,7 +133,7 @@ public:
     bool isTransit(const DataHeader& h) const {
         return h.pathId == kTransitPathId && h.sink == self_;
     }
-    /// Beacons kept (at most beaconTableSize).
+    /// Beacons kept (at most beaconTableSize, read as at least 1).
     std::size_t beaconEntries() const { return beacons_.size(); }
 
     NodeAddress self() const { return self_; }

@@ -71,6 +71,8 @@ public:
     uint32_t Paths() const;
     /// True while this node's forward scout is out.
     bool Searching() const;
+    /// Transit foragers this node took as their sink (ScoutSuppression).
+    uint32_t TransitReceived() const { return m_transitReceived; }
     /// The battery as the core reads it (swarm-core's IEnergy over the node's
     /// EnergyMetricHook, or the reader SetEnergyReader gave): the residual
     /// fraction, NaN with no energy source.
@@ -133,9 +135,14 @@ private:
     };
     /// One event (an own data packet, `header` its IP header with the TTL
     /// RouteOutput gave it) handed to core::Router::onEvent, and the decision
-    /// carried out.
+    /// carried out. `transit`: a neighbour's event a transit forager brought,
+    /// handed to onTransitEvent instead (it never leaves on a beacon).
     Outcome Originate(Ptr<const Packet> p, const Ipv4Header& header,
-                      const UnicastForwardCallback& ucb, const ErrorCallback& ecb);
+                      const UnicastForwardCallback& ucb, const ErrorCallback& ecb,
+                      bool transit = false);
+    /// The deferred queue's hold class of a held transit event, so Resume
+    /// offers it to onTransitEvent; own events are class 0.
+    static constexpr uint8_t kTransitHoldClass = 1;
     /// The core's RouteReady: every held event offered to onEvent again.
     void Resume();
     /// Sends `payload` (an IP payload) behind data header `h` to `next`.
@@ -161,6 +168,7 @@ private:
     Time m_broadcastJitter;                  ///< attribute BroadcastJitter
     bool m_pathRemovalByDance = false;       ///< attribute PathRemovalByDance, read at start
     bool m_scoutSuppression = false;         ///< attribute ScoutSuppression, read at start
+    uint32_t m_transitReceived = 0;          ///< TransitReceived()
     Ptr<Ipv4L3Protocol> m_l3;
     /// The stack's local delivery (Ipv4L3Protocol::LocalDeliver, which is not
     /// public), as RouteInput last received it.

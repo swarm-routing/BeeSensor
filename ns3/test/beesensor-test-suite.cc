@@ -303,6 +303,8 @@ struct ScenarioResult {
     std::vector<std::vector<int64_t>> txAt;  ///< each node's frame transmissions (ns)
     uint32_t relayFragments = 0;             ///< IPv4 fragments node 1 sent
     uint32_t relayDatagrams = 0;             ///< IPv4 datagrams node 1 sent, whole or fragment
+    uint32_t beacons = 0;                    ///< Beacons sent, every node (ControlTx)
+    uint32_t transit = 0;                    ///< transit foragers taken, every node
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -441,6 +443,13 @@ ScenarioResult RunScenario(const Scenario& s) {
                           }
                       }));
     }
+    for (uint32_t i = 0; i < n.GetN(); ++i) {
+        n.Get(i)->GetObject<RoutingProtocol>()->TraceConnectWithoutContext(
+            "ControlTx",
+            Callback<void, uint8_t, bool, uint32_t>([&r](uint8_t kind, bool, uint32_t) {
+                if (kind == static_cast<uint8_t>(core::Kind::Beacon)) ++r.beacons;
+            }));
+    }
     r.txAt.resize(n.GetN());
     for (uint32_t i = 0; i < n.GetN(); ++i) {
         Ptr<WifiNetDevice> w = DynamicCast<WifiNetDevice>(devices.Get(i));
@@ -455,6 +464,7 @@ ScenarioResult RunScenario(const Scenario& s) {
     for (uint32_t i = 0; i < n.GetN(); ++i) {
         Ptr<RoutingProtocol> bs = n.Get(i)->GetObject<RoutingProtocol>();
         r.paths.push_back(bs->Paths());
+        r.transit += bs->TransitReceived();
         r.energy.push_back(bs->ResidualEnergyFraction());
     }
     for (const Ptr<energy::EnergySource>& e : sources)
@@ -548,6 +558,14 @@ private:
         s.interval = 1.0;
         s.scoutSuppression = true;
         const ScenarioResult r = RunScenario(s);
+        // the mechanism itself, through the adapter: a beacon went out, and a
+        // neighbour's events reached a beaconing source as transit foragers
+        NS_TEST_EXPECT_MSG_GT(r.beacons, 0u, "a source beaconed its path");
+        NS_TEST_EXPECT_MSG_GT(r.transit, 0u, "transit foragers reached a beaconing source");
+        Scenario off = s;
+        off.scoutSuppression = false;
+        const ScenarioResult o = RunScenario(off);
+        NS_TEST_EXPECT_MSG_EQ(o.beacons + o.transit, 0u, "switch off: no beacon, no transit");
         for (const uint32_t i : s.sources) {
             NS_TEST_EXPECT_MSG_GT(r.rx.contains(i) ? r.rx.at(i) : 0u, 0u,
                                   "source " << i << " reaches the sink");

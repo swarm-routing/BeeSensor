@@ -250,7 +250,7 @@ void RoutingProtocol::DropData(Ptr<const Packet> payload, const Ipv4Header& head
 
 RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const Ipv4Header& header,
                                                     const UnicastForwardCallback& ucb,
-                                                    const ErrorCallback& ecb) {
+                                                    const ErrorCallback& ecb, bool transit) {
     if (header.GetProtocol() != kUdpProtocol) {
         // BeeSensor carries the sensors' events (UDP); nothing else rides it.
         DropData(p, header, ecb);
@@ -264,7 +264,7 @@ RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const I
         DropData(p, header, ecb);
         return Outcome::Dropped;
     }
-    const core::Decision d = m_router->onEvent().decision;
+    const core::Decision d = (transit ? m_router->onTransitEvent() : m_router->onEvent()).decision;
     NS_LOG_DEBUG("event for " << header.GetDestination() << ": action "
                               << static_cast<int>(d.action) << " next "
                               << ToIpv4Address(d.nextHop));
@@ -300,7 +300,8 @@ void RoutingProtocol::Resume() {
         std::vector<DeferredPacket> again;
         for (DeferredPacket& e : GetDeferredQueue()->Release(dst)) {
             if (!m_router) return;
-            switch (Originate(e.packet, e.header, e.ucb, e.ecb)) {
+            // a held transit event keeps to one transit hop (its hold class)
+            switch (Originate(e.packet, e.header, e.ucb, e.ecb, e.holdClass == kTransitHoldClass)) {
             case Outcome::Sent:
                 GetDeferredQueue()->NoteForwarded(e);
                 break;
@@ -376,6 +377,7 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
     core::DataHeader forager = *h;
     const bool transit = m_router->isTransit(forager);
     if (transit) {
+        ++m_transitReceived;
         // a neighbour's event for this node's packer (fidelity.md, transit
         // foragers): the core admits it by the events the queue still holds,
         // as for this node's own
@@ -406,11 +408,12 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         event->AddHeader(ip);
         Broadcast(MakeControlPacket(*d.message, event));
     } else if (transit && d.action == RouteAction::Queue) {
-        // held in the event cache with this node's own events, until RouteReady
+        // held in the event cache with this node's own events, until
+        // RouteReady; its hold class marks it a transit event for Resume
         Ipv4Header ip = header;
         ip.SetPayloadSize(payload->GetSize());
         m_deferred.insert(ip.GetDestination());
-        Defer(payload, ip, ucb, ecb);
+        Defer(payload, ip, ucb, ecb, kTransitHoldClass);
     } else {
         // no forwarding entry for its path, or a smaller MTU here than at the
         // source: a fragmented forager would lose its header past this relay

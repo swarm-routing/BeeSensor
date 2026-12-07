@@ -58,7 +58,7 @@ struct Config {
     /// lifetime).
     double beaconLifetime = 10.0;
     /// Beacons kept, the oldest evicted first (fidelity.md, Parameters: table
-    /// caps); golden rule 7.
+    /// caps); golden rule 7. Read as at least 1, as the other caps.
     std::size_t beaconTableSize = 8;
     /// How long foragers wait at the sink before travelling back as one swarm
     /// (fidelity.md, Parameters: forager wait at the sink).

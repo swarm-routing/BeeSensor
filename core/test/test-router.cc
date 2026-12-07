@@ -646,6 +646,19 @@ void TestSuppressionWaitEnds(Checker& c) {
     c.expect(sent.size() == 1 && sent[0].action == RouteAction::Broadcast &&
                  std::holds_alternative<ForwardScout>(*sent[0].message),
              "no beacon in the wait: the node scouts for its held events");
+    // a node already scouting holds its retry while a neighbour's wait runs
+    Solo r(false, config);
+    std::vector<Decision> retries;
+    r.router.setControlSink([&](const Decision& d) { retries.push_back(d); });
+    r.router.onEvent();  // its own scout at t = 0; the retry is due at the scout timeout
+    r.clock.t = 0.5;
+    r.router.onForwardScout(ForwardScout{1, 5, 0, kEnergyUnset}, 5);  // the wait ends at 1.5
+    r.router.onEvent();                                               // held
+    r.timers.advance(config.scoutTimeout + 0.2);
+    c.expect(retries.empty(), "no retry scout inside the suppression wait");
+    r.timers.advance(0.5 + config.suppressionWait + 0.01);
+    c.expect(retries.size() == 1,
+             "the wait ends with no beacon: one scout (" + std::to_string(retries.size()) + ")");
     Solo far(false, config);
     far.router.onForwardScout(ForwardScout{1, 5, 1, kEnergyUnset}, 6);  // two hops from 5
     c.expect(far.router.onEvent().decision.action == RouteAction::Broadcast,
@@ -674,6 +687,15 @@ void TestBeaconChoiceAndBounds(Checker& c) {
     c.expect(t.action == RouteAction::Broadcast && t.message &&
                  std::holds_alternative<ForwardScout>(*t.message),
              "a transit event never leaves on another beacon: this node scouts for it");
+    const auto held = s.router.onTransitEvent().decision;
+    c.expect(held.action != RouteAction::Unicast,
+             "a held transit event, offered again, does not leave on a beacon either");
+    Config zero = config;
+    zero.beaconTableSize = 0;
+    Solo z(false, zero);
+    z.router.onBeacon(Beacon{7, 3000}, 7);
+    z.router.onBeacon(Beacon{8, 9000}, 8);
+    c.expect(z.router.beaconEntries() == 1, "a beacon table size of 0 reads as 1, as other caps");
     s.clock.t = config.beaconLifetime + 1;
     s.router.onBeacon(Beacon{9, 5000}, 9);  // refreshed; 8 is stale
     const auto e = s.router.onEvent().decision;
