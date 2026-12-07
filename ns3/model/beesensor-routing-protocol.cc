@@ -401,16 +401,16 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         // the packer found no path for the neighbour's event: it rides in this
         // node's forward scout, its IP header then its payload, as an own event
         Ptr<Packet> event = payload->Copy();
-        Ipv4Header h = header;
-        h.SetPayloadSize(payload->GetSize());
-        event->AddHeader(h);
+        Ipv4Header ip = header;
+        ip.SetPayloadSize(payload->GetSize());
+        event->AddHeader(ip);
         Broadcast(MakeControlPacket(*d.message, event));
     } else if (transit && d.action == RouteAction::Queue) {
         // held in the event cache with this node's own events, until RouteReady
-        Ipv4Header h = header;
-        h.SetPayloadSize(payload->GetSize());
-        m_deferred.insert(h.GetDestination());
-        Defer(payload, h, ucb, ecb);
+        Ipv4Header ip = header;
+        ip.SetPayloadSize(payload->GetSize());
+        m_deferred.insert(ip.GetDestination());
+        Defer(payload, ip, ucb, ecb);
     } else {
         // no forwarding entry for its path, or a smaller MTU here than at the
         // source: a fragmented forager would lose its header past this relay
