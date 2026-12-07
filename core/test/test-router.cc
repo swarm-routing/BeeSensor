@@ -600,6 +600,96 @@ void TestRhoUnchangedByDanceRemoval(Checker& c) {
                               std::to_string(toRich) + " of 10 on the richer path)");
 }
 
+void TestScoutSuppressionAndTransit(Checker& c) {
+    // [SUF12] §4.2.3, §4.3: 0 scouts; its neighbour 1 holds back, takes 0's
+    // beacon and sends its events to 0 as transit foragers. Sink 3.
+    const std::vector<std::pair<int, int>> links{{0, 1}, {0, 2}, {1, 2}, {2, 3}};
+    Config config;
+    config.scoutSuppression = true;
+    config.foragerTtl = 1000;
+    Net net(4, links, {3}, config);
+    net.event(0);
+    net.run(1);  // node 1 hears 0's forward scout first, one hop from its source
+    const int scouts = net.transmissions[Kind::ForwardScout];
+    c.expect(net.event(1).action == RouteAction::Queue,
+             "a neighbour of a scouting source holds its event instead of scouting");
+    net.run();
+    c.expect(net.transmissions[Kind::ForwardScout] > scouts, "0's discovery goes on");
+    c.expect(net.transmissions[Kind::Beacon] == 1, "the source beacons once its path is found");
+    c.expect(net.at(1).beaconEntries() == 1 && net.routeReady[1] == 1,
+             "the neighbour keeps the beacon and releases its held event");
+    const int scoutsBefore = net.transmissions[Kind::ForwardScout];
+    const int delivered = net.delivered[3];
+    net.at(1).setQueuedEvents(0);
+    const Decision d = net.event(1);
+    c.expect(d.action == RouteAction::Unicast && d.nextHop == 0 && d.message &&
+                 std::get<DataHeader>(*d.message).pathId == kTransitPathId,
+             "the event goes to the beaconing source as a transit forager");
+    net.run();
+    c.expect(net.transitReceived[0] == 1, "the source takes the transit forager");
+    c.expect(net.delivered[3] == delivered + 1, "and its packer carries the event to the sink");
+    c.expect(net.transmissions[Kind::ForwardScout] == scoutsBefore,
+             "no parallel scouting from the neighbour");
+    c.expect(net.at(1).paths().empty(), "the neighbour holds no path of its own");
+}
+
+void TestSuppressionWaitEnds(Checker& c) {
+    Config config;
+    config.scoutSuppression = true;
+    Solo s(false, config);
+    std::vector<Decision> sent;
+    s.router.setControlSink([&](const Decision& d) { sent.push_back(d); });
+    s.router.onForwardScout(ForwardScout{1, 5, 0, kEnergyUnset}, 5);  // straight from source 5
+    c.expect(s.router.onEvent().decision.action == RouteAction::Queue,
+             "within the suppression wait the event is held, not scouted");
+    s.timers.advance(config.suppressionWait + 0.01);
+    c.expect(sent.size() == 1 && sent[0].action == RouteAction::Broadcast &&
+                 std::holds_alternative<ForwardScout>(*sent[0].message),
+             "no beacon in the wait: the node scouts for its held events");
+    Solo far(false, config);
+    far.router.onForwardScout(ForwardScout{1, 5, 1, kEnergyUnset}, 6);  // two hops from 5
+    c.expect(far.router.onEvent().decision.action == RouteAction::Broadcast,
+             "a scout relayed from further away does not suppress");
+    Solo off;
+    off.router.onForwardScout(ForwardScout{1, 5, 0, kEnergyUnset}, 5);
+    c.expect(off.router.onEvent().decision.action == RouteAction::Broadcast,
+             "switch off: a neighbour's scout changes nothing");
+}
+
+void TestBeaconChoiceAndBounds(Checker& c) {
+    Config config;
+    config.scoutSuppression = true;
+    config.beaconTableSize = 2;
+    Solo s(false, config);
+    s.router.onBeacon(Beacon{7, 3000}, 7);
+    s.router.onBeacon(Beacon{8, 9000}, 8);
+    s.router.onBeacon(Beacon{9, 5000}, 9);
+    c.expect(s.router.beaconEntries() == 2, "the beacon table keeps its cap (rule 7)");
+    const auto d = s.router.onEvent().decision;
+    c.expect(d.action == RouteAction::Unicast && d.nextHop == 8,
+             "the beacon with the highest remaining energy is the sink (" +
+                 std::to_string(d.nextHop) + ")");
+    DataHeader transit{3, 10, kTransitPathId, 1, kEnergyUnset};
+    const auto t = s.router.onData(transit, 3);
+    c.expect(t.action == RouteAction::Broadcast && t.message &&
+                 std::holds_alternative<ForwardScout>(*t.message),
+             "a transit event never leaves on another beacon: this node scouts for it");
+    s.clock.t = config.beaconLifetime + 1;
+    s.router.onBeacon(Beacon{9, 5000}, 9);  // refreshed; 8 is stale
+    const auto e = s.router.onEvent().decision;
+    c.expect(e.action == RouteAction::Unicast && e.nextHop == 9, "a stale beacon is not used");
+
+    Solo off;
+    off.router.onBeacon(Beacon{8, 9000}, 8);
+    c.expect(off.router.beaconEntries() == 0 &&
+                 off.router.onEvent().decision.action == RouteAction::Broadcast,
+             "switch off: beacons are ignored");
+    Net net(5, kLine, {4});
+    net.event(0);
+    net.run();
+    c.expect(net.transmissions[Kind::Beacon] == 0, "switch off: no beacon is sent");
+}
+
 void TestTimersFireOnARoundingScheduler(Checker& c) {
     // ns-3 keeps time in integer nanoseconds (#92): a timer can fire a
     // fraction of a nanosecond before the double deadline the core computed.

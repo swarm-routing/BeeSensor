@@ -160,9 +160,20 @@ public:
             } else if (auto* sw = std::get_if<Swarm>(&m)) {
                 carry(to, r.onSwarm(*sw, from));
             } else if (auto* h = std::get_if<DataHeader>(&m)) {
+                const bool transit = r.isTransit(*h);
                 Decision d = r.onData(*h, from);
-                if (d.action == RouteAction::Deliver) ++delivered[to];
+                if (transit) {
+                    ++transitReceived[to];
+                    // the host holds a transit event the packer queued, as its own
+                    if (d.action == RouteAction::Queue) ++held[to];
+                } else if (d.action == RouteAction::Deliver) {
+                    ++delivered[to];
+                }
+                // a transit event re-originated in a forward scout reaches the sink
+                // in its payload: counted on the sink's Deliver, as an own event's
                 carry(to, d);
+            } else if (auto* bc = std::get_if<Beacon>(&m)) {
+                carry(to, r.onBeacon(*bc, from));
             }
         }
     }
@@ -183,8 +194,10 @@ public:
     std::vector<std::unique_ptr<FakeRng>> rngs;
     std::vector<std::unique_ptr<FakeEnergy>> energies;
     std::vector<std::unique_ptr<Router>> routers;
-    std::map<int, int> delivered;   ///< events (scout payloads and foragers) per sink
-    std::map<int, int> routeReady;  ///< routeReady callbacks per source
+    std::map<int, int> delivered;        ///< events (scout payloads and foragers) per sink
+    std::map<int, int> routeReady;       ///< routeReady callbacks per source
+    std::map<int, int> transitReceived;  ///< transit foragers reaching their sink node
+    std::map<int, int> held;             ///< transit events a node's packer queued
     std::map<Kind, int> transmissions;
 
 private:
@@ -202,6 +215,8 @@ private:
                     return Kind::BackwardScout;
                 else if constexpr (std::is_same_v<T, Swarm>)
                     return Kind::Swarm;
+                else if constexpr (std::is_same_v<T, Beacon>)
+                    return Kind::Beacon;
                 else
                     return Kind::Data;
             },

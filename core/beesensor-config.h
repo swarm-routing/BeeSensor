@@ -43,6 +43,23 @@ struct Config {
     /// path at zero is not chosen, and is removed when no swarm returns
     /// within FORG. Default off (CONTRIBUTING invariant 9), for an A/B.
     bool pathRemovalByDance = false;
+    /// Suppression of parallel scouting and transit foragers ([SUF12] §4.2.3,
+    /// §4.3; fidelity.md, Mechanisms): a node with no path that hears a
+    /// forward scout straight from its source defers its own scouting and
+    /// holds its events; a source that finds a path broadcasts a Beacon with
+    /// its residual energy, and its path-less neighbours send their events to
+    /// the highest-energy beacon as transit foragers, which that source sends
+    /// on as its own. Default off (CONTRIBUTING invariant 9), for an A/B.
+    bool scoutSuppression = false;
+    /// How long a node defers its own scouting after hearing a neighbour's
+    /// forward scout (fidelity.md, Parameters: suppression wait).
+    double suppressionWait = 1.0;
+    /// How long a heard beacon stays usable (fidelity.md, Parameters: beacon
+    /// lifetime).
+    double beaconLifetime = 10.0;
+    /// Beacons kept, the oldest evicted first (fidelity.md, Parameters: table
+    /// caps); golden rule 7.
+    std::size_t beaconTableSize = 8;
     /// How long foragers wait at the sink before travelling back as one swarm
     /// (fidelity.md, Parameters: forager wait at the sink).
     double sinkSwarmWait = 0.5;

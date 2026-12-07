@@ -160,6 +160,7 @@ private:
     bool m_sink = false;                     ///< attribute Sink, read at DoInitialize
     Time m_broadcastJitter;                  ///< attribute BroadcastJitter
     bool m_pathRemovalByDance = false;       ///< attribute PathRemovalByDance, read at start
+    bool m_scoutSuppression = false;         ///< attribute ScoutSuppression, read at start
     Ptr<Ipv4L3Protocol> m_l3;
     /// The stack's local delivery (Ipv4L3Protocol::LocalDeliver, which is not
     /// public), as RouteInput last received it.

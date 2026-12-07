@@ -11,11 +11,12 @@ namespace beesensor::core {
 
 namespace {
 
-constexpr std::array<swarm::core::KindName, 4> kKindNames{{
+constexpr std::array<swarm::core::KindName, 5> kKindNames{{
     {static_cast<std::uint8_t>(Kind::ForwardScout), "FSCOUT"},
     {static_cast<std::uint8_t>(Kind::BackwardScout), "BSCOUT"},
     {static_cast<std::uint8_t>(Kind::Swarm), "SWARM"},
     {static_cast<std::uint8_t>(Kind::Data), "FORAGER"},
+    {static_cast<std::uint8_t>(Kind::Beacon), "BEACON"},
 }};
 
 std::uint8_t incremented(std::uint8_t hops) {
@@ -188,6 +189,10 @@ Path* Router::choosePath() {
 }
 
 EventDecision Router::onEvent() {
+    return pack(false);
+}
+
+EventDecision Router::pack(bool transit) {
     expire();
     if (Path* p = choosePath()) {
         DataHeader h;
@@ -210,6 +215,28 @@ EventDecision Router::onEvent() {
         ++queuedEvents_;
         armDanceTimer();
         return {Decision{RouteAction::Queue, swarm::core::kInvalidAddress, std::nullopt}};
+    }
+    if (config_.scoutSuppression && paths_.empty() && !transit) {
+        // [SUF12] §4.2.3: a neighbour found a path and beaconed; it is this
+        // node's sink for the event, which leaves as a transit forager (§4.3)
+        if (const BeaconEntry* b = bestBeacon()) {
+            DataHeader h;
+            h.source = self_;
+            h.sink = b->node;
+            h.pathId = kTransitPathId;
+            h.hops = 0;
+            h.energy = kEnergyUnset;
+            if (observer_) observer_->onDataDecision(b->node, RouteAction::Unicast);
+            return {Decision::unicast(b->node, h)};
+        }
+        // a neighbour is scouting: no parallel scout; the event waits for its
+        // beacon, or for the end of the deferral
+        if (deferring_ && now() < deferUntil_ && !searching_) {
+            if (queuedEvents_ >= config_.eventCacheSize) return {Decision::drop()};
+            ++queuedEvents_;
+            armDeferTimer();
+            return {Decision{RouteAction::Queue, swarm::core::kInvalidAddress, std::nullopt}};
+        }
     }
     if (!searching_ || now() - searchStarted_ > config_.scoutTimeout) {
         // the event rides in the forward scout's payload ([ZSAC13] p. 3)
@@ -307,6 +334,7 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
         b.scoutId = s.scoutId;
         b.source = s.source;
         b.sink = self_;
+        if (nextPathId_ == kTransitPathId) ++nextPathId_;  // reserved for transit foragers
         b.pathId = nextPathId_++;
         b.hops = s.hops;
         b.energy = kEnergyUnset;  // reset to infinite at the sink
@@ -316,6 +344,12 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
         return out;
     }
 
+    if (config_.scoutSuppression && s.hops == 1 && from == scout.source) {
+        // [SUF12] §4.2.3: a neighbour started scouting; this node does not
+        // start its own for the suppression wait
+        deferring_ = true;
+        deferUntil_ = std::max(deferUntil_, now() + config_.suppressionWait);
+    }
     s.energy = minEnergy(s.energy, ownEnergy());
     auto cached = scoutCache_.find(gen);
     if (cached != scoutCache_.end()) {
@@ -387,10 +421,17 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
         }
         addPath(p);
         if (config_.pathRemovalByDance && p.foragersLeft == 0) armDanceTimer();
+        const bool wasSearching = searching_;
         searching_ = false;
         if (queuedEvents_ > 0) {
             queuedEvents_ = 0;
             if (routeReady_) routeReady_();
+        }
+        if (config_.scoutSuppression && wasSearching) {
+            // [SUF12] §4.2.3: the first path of this discovery; the neighbours
+            // that held back learn this node is their sink, and its energy
+            sent(Kind::Beacon, true);
+            return Decision::broadcast(Beacon{self_, ownEnergy()});
         }
         return Decision::none();
     }
@@ -421,6 +462,15 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
 // ---- foraging and swarming ----
 
 Decision Router::onData(DataHeader& header, NodeAddress /*from*/) {
+    if (isTransit(header)) {
+        // [SUF12] §4.3: a neighbour's event, for which this node is the sink;
+        // a sink takes it, a source hands it to its packer (no aggregation)
+        if (isSink_) {
+            if (observer_) observer_->onDataDecision(self_, RouteAction::Deliver);
+            return Decision::deliver();
+        }
+        return pack(true).decision;
+    }
     expire();
     auto it = forwarding_.find({header.sink, header.pathId});
     if (it == forwarding_.end()) {
@@ -596,6 +646,66 @@ void Router::onDanceTimer() {
         armRetry();
     }
     armDanceTimer();
+}
+
+// ---- suppression of parallel scouting (Config::scoutSuppression) ----
+
+Decision Router::onBeacon(const Beacon& beacon, NodeAddress /*from*/) {
+    received(Kind::Beacon);
+    if (!config_.scoutSuppression || isSink_ || beacon.source == self_) return Decision::none();
+    expire();
+    // one entry per beaconing neighbour, the newest last; the oldest goes
+    // first at the cap (golden rule 7)
+    std::erase_if(beacons_, [&](const BeaconEntry& e) { return e.node == beacon.source; });
+    if (beacons_.size() >= std::max<std::size_t>(1, config_.beaconTableSize)) {
+        beacons_.erase(beacons_.begin());
+    }
+    beacons_.push_back(BeaconEntry{beacon.source, beacon.energy, now()});
+    if (paths_.empty() && queuedEvents_ > 0) {
+        // the events held back for the neighbour's discovery go to it
+        queuedEvents_ = 0;
+        if (routeReady_) routeReady_();
+    }
+    return Decision::none();
+}
+
+const Router::BeaconEntry* Router::bestBeacon() {
+    const Time t = now();
+    std::erase_if(beacons_,
+                  [&](const BeaconEntry& e) { return t - e.at > config_.beaconLifetime; });
+    // [SUF12] §4.2.3: the highest remaining energy; ties to the older entry
+    const BeaconEntry* best = nullptr;
+    for (const BeaconEntry& e : beacons_) {
+        if (!best || energyFromWire(e.energy) > energyFromWire(best->energy)) best = &e;
+    }
+    return best;
+}
+
+void Router::armDeferTimer() {
+    if (deferTimerArmed_) return;
+    deferTimerArmed_ = true;
+    deferDue_ = deferUntil_;
+    timers_.schedule(std::max<Time>(0.0, deferUntil_ - now()), [this] { onDeferTimer(); });
+}
+
+void Router::onDeferTimer() {
+    deferTimerArmed_ = false;
+    expire();
+    if (queuedEvents_ == 0 || !paths_.empty() || bestBeacon()) return;
+    if (deferUntil_ > deferDue_) {
+        // a later scout from a neighbour moved the deferral on; compared with
+        // the deadline the timer was armed for, not now(), which a scheduler
+        // that rounds deadlines may put a tick early (#92)
+        armDeferTimer();
+        return;
+    }
+    // no beacon in the suppression wait: this node scouts for its events
+    deferring_ = false;
+    if (!searching_ || now() - searchStarted_ > config_.scoutTimeout) {
+        const ForwardScout s = newScout();
+        if (controlSink_) controlSink_(Decision::broadcast(s));
+    }
+    armRetry();
 }
 
 }  // namespace beesensor::core

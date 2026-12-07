@@ -44,6 +44,8 @@ uint32_t EncodedSize(uint8_t kind) {
         return static_cast<uint32_t>(core::encode(core::Swarm{}).size());
     case core::Kind::Data:
         return static_cast<uint32_t>(core::encode(core::DataHeader{}).size());
+    case core::Kind::Beacon:
+        return static_cast<uint32_t>(core::encode(core::Beacon{}).size());
     }
     return 0;
 }
