@@ -36,6 +36,13 @@ struct Config {
     /// FORG: how long sent foragers may stay unreturned before their path is
     /// removed (fidelity.md, Parameters: FORG).
     double foragerReturnWait = 1.0;
+    /// Path removal by dance number ([SUF12] §4.5.2; fidelity.md, Mechanisms:
+    /// path maintenance). Off (v0): a path is removed when its foragers stay
+    /// unreturned for FORG. On: DN_n is the path's forager budget, each
+    /// forager sent spends one and a returning swarm refills it (eq. (2)); a
+    /// path at zero is not chosen, and is removed when no swarm returns
+    /// within FORG. Default off (CONTRIBUTING invariant 9), for an A/B.
+    bool pathRemovalByDance = false;
     /// How long foragers wait at the sink before travelling back as one swarm
     /// (fidelity.md, Parameters: forager wait at the sink).
     double sinkSwarmWait = 0.5;

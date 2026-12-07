@@ -71,7 +71,12 @@ void Router::received(Kind kind) {
 void Router::expirePaths() {
     const Time t = now();
     const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
-        const bool lost = p.outstanding > 0 && t - p.oldestOutstanding > config_.foragerReturnWait;
+        // [SUF12] §4.5.2 with Config::pathRemovalByDance: no forager left
+        // and none returned for FORAGERWAIT; v0: foragers out, none back
+        const bool lost =
+            config_.pathRemovalByDance
+                ? p.foragersLeft == 0 && t - p.danceZeroAt > config_.foragerReturnWait
+                : p.outstanding > 0 && t - p.oldestOutstanding > config_.foragerReturnWait;
         const bool idle = t - p.lastActive > config_.foragerTtl;
         if ((lost || idle) && observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
         return lost || idle;
@@ -125,7 +130,7 @@ void Router::refreshWindow() {
     windowStale_ = false;
     std::uint64_t total = 0;
     for (const Path& p : paths_)
-        total += p.dance;
+        total += usable(p) ? p.dance : 0;
     const std::uint64_t m = std::max<std::uint32_t>(1, config_.foragerWindow);
     if (total == 0) {
         for (Path& p : paths_)
@@ -135,7 +140,7 @@ void Router::refreshWindow() {
     std::uint64_t given = 0;
     std::vector<std::pair<std::uint64_t, std::size_t>> remainders;  // (remainder, index)
     for (std::size_t i = 0; i < paths_.size(); ++i) {
-        const std::uint64_t share = m * paths_[i].dance;
+        const std::uint64_t share = m * (usable(paths_[i]) ? paths_[i].dance : 0);
         paths_[i].quota = static_cast<std::uint32_t>(share / total);
         given += paths_[i].quota;
         remainders.emplace_back(share % total, i);
@@ -148,6 +153,10 @@ void Router::refreshWindow() {
 
 Path* Router::choosePath() {
     if (paths_.empty()) return nullptr;
+    // [SUF12] §4.5.2: a path with no forager left is invalid until a swarm
+    // refills it; ρ (eq. (3)) over the valid paths is unchanged
+    if (std::none_of(paths_.begin(), paths_.end(), [&](const Path& p) { return usable(p); }))
+        return nullptr;
     std::uint64_t left = 0;
     if (!windowStale_) {
         for (const Path& p : paths_)
@@ -190,7 +199,17 @@ EventDecision Router::onEvent() {
         if (p->outstanding == 0) p->oldestOutstanding = now();
         ++p->outstanding;
         p->lastActive = now();
-        return {Decision::unicast(p->nextHop, h)};
+        const Decision d = Decision::unicast(p->nextHop, h);
+        if (config_.pathRemovalByDance) spend(*p);
+        return {d};
+    }
+    if (config_.pathRemovalByDance && !paths_.empty()) {
+        // [SUF12] §4.5.2: every path has spent its foragers; scouting starts
+        // only once they are all removed, so the event waits in the cache
+        if (queuedEvents_ >= config_.eventCacheSize) return {Decision::drop()};
+        ++queuedEvents_;
+        armDanceTimer();
+        return {Decision{RouteAction::Queue, swarm::core::kInvalidAddress, std::nullopt}};
     }
     if (!searching_ || now() - searchStarted_ > config_.scoutTimeout) {
         // the event rides in the forward scout's payload ([ZSAC13] p. 3)
@@ -362,7 +381,12 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
         p.energy = scout.energy;
         p.dance = danceNumber(p.energy, queuedEvents_, config_);  // [SUF12] eq. (2)
         p.lastActive = now();
+        if (config_.pathRemovalByDance) {
+            p.foragersLeft = p.dance;
+            p.danceZeroAt = now();
+        }
         addPath(p);
+        if (config_.pathRemovalByDance && p.foragersLeft == 0) armDanceTimer();
         searching_ = false;
         if (queuedEvents_ > 0) {
             queuedEvents_ = 0;
@@ -483,6 +507,11 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
         // [SUF12] §4.3: a returning swarm updates the path's dance number
         p->dance = danceNumber(p->energy, queuedEvents_, config_);
         windowStale_ = true;  // [SUF12] §4.3: a return refreshes the probability table
+        bool refilled = false;
+        if (config_.pathRemovalByDance) {
+            refilled = p->foragersLeft == 0 && p->dance > 0;
+            refill(*p);
+        }
         // fidelity.md, Parameters: pL; dropped only when a better path exists
         if (energyFromWire(p->energy) < config_.energyFloor) {
             const std::uint32_t dance = p->dance;
@@ -491,7 +520,13 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
             if (better) {
                 if (observer_) observer_->onRouteChanged(p->sink, p->nextHop, false);
                 paths_.erase(p);
+                refilled = false;
             }
+        }
+        if (refilled && queuedEvents_ > 0) {
+            // the events waiting for a valid path go out on it
+            queuedEvents_ = 0;
+            if (routeReady_) routeReady_();
         }
         return Decision::none();
     }
@@ -500,6 +535,67 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
     it->second.at = now();
     sent(Kind::Swarm, false);
     return Decision::unicast(it->second.prevHop, swarm);
+}
+
+// ---- path removal by dance number (Config::pathRemovalByDance) ----
+
+void Router::refill(Path& p) {
+    // [SUF12] §4.5.2 read as a forager budget (fidelity.md, Mechanisms: path
+    // maintenance): a returning swarm gives the path DN_n (eq. (2)) foragers
+    p.foragersLeft = p.dance;
+    if (p.foragersLeft == 0) {
+        p.danceZeroAt = now();  // FORAGERWAIT from this return
+        p.quota = 0;
+        armDanceTimer();
+    }
+}
+
+void Router::spend(Path& p) {
+    if (p.foragersLeft == 0) return;
+    if (--p.foragersLeft > 0) return;
+    p.danceZeroAt = now();
+    p.quota = 0;
+    windowStale_ = true;  // the window's split leaves the spent path out
+    armDanceTimer();
+}
+
+void Router::armDanceTimer() {
+    // one timer for every spent path, set for the earliest removal: what is
+    // pending stays bounded whether or not the scheduler can cancel
+    if (danceTimerArmed_) return;
+    bool any = false;
+    Time earliest = 0;
+    for (const Path& p : paths_) {
+        if (p.foragersLeft > 0) continue;
+        const Time due = p.danceZeroAt + config_.foragerReturnWait;
+        if (!any || due < earliest) earliest = due;
+        any = true;
+    }
+    if (!any) return;
+    danceTimerArmed_ = true;
+    danceDue_ = earliest;
+    timers_.schedule(std::max<Time>(0.0, earliest - now()), [this] { onDanceTimer(); });
+}
+
+void Router::onDanceTimer() {
+    danceTimerArmed_ = false;
+    // every spent path due by the deadline the timer was armed for, not by
+    // now(): the scheduler may round it a fraction of a tick early (#92)
+    const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
+        const bool due =
+            p.foragersLeft == 0 && p.danceZeroAt + config_.foragerReturnWait <= danceDue_;
+        if (due && observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
+        return due;
+    });
+    if (erased > 0) windowStale_ = true;
+    expire();
+    if (paths_.empty() && queuedEvents_ > 0) {
+        // [SUF12] §4.5.2: every path to the sink is broken and events wait
+        const ForwardScout s = newScout();
+        if (controlSink_) controlSink_(Decision::broadcast(s));
+        armRetry();
+    }
+    armDanceTimer();
 }
 
 }  // namespace beesensor::core
