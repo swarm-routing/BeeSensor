@@ -1,3 +1,5 @@
 # make dist's release asset and the CMake trees of core/ (build/...)
 /dist/
 /build/
+# ns3-campaign's state (AGENTS.md "Build & verify")
+/.campaign/

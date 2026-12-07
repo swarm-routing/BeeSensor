@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+name: Benchmark cell
+# The label `ns3-campaign dispatch` finds the run by.
+run-name: ${{ inputs.label || inputs.cell || 'benchmark cell' }}
+
+# One benchmark cell (one routing-compare invocation, any number of seeds) of
+# a change test or an anchor (#129, swarm-routing/.github#156): a thin
+# caller of swarm-routing/.github's reusable-benchmark-cell.yml in build mode.
+# Every cell checks out `source_sha` whatever ref it is dispatched at (and
+# fails unless HEAD is that commit), and builds beesensor on the ns3-dev image
+# given by digest, together with its two dependencies at the commits below.
+# Campaigns dispatch it through `ns3-campaign` (swarm-routing/sim-tools) from a
+# plan in tools/bench/campaigns/ (AGENTS.md "Build & verify").
+# `key` is the cell key ns3-campaign computes over every pinned input
+# (swarm-routing/sim-tools#155): the cell writes it into ##PROV## and names its
+# artifact by it, so a re-dispatched campaign reuses a cell already run.
+#
+# The dependencies are pinned by commit, so every cell of a campaign builds the
+# same code:
+#   - swarm-core (the ns-3 module) from swarm-adapter-ns3 at the commit of
+#     the release ns3.yml names (v2.2.4), built on the swarm-core release
+#     swarm-core.lock names (a cell's build mode takes a commit): the
+#     `swarm-core / pin` check fails when this line names another, and
+#     org-bot's lock bump moves it too;
+#   - routing-bench (the harness) at a sim-tools commit, bumped by PR: a30b425
+#     carries the WSN convergecast family and --energySource
+#     (swarm-routing/sim-tools#484, swarm-routing/sim-tools#453; golden rule 13).
+#
+# The safe pattern of the reusable workflow's header (swarm-routing/.github#160):
+# workflow_dispatch only, `contents: read, packages: read`, no secrets passed,
+# no cache step and no other job in this file.
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'ns3-dev image by digest, ghcr.io/swarm-routing/ns3-dev@sha256:<64 hex> (an optimized one for numbers)'
+        required: true
+      source_sha:
+        description: '40-char commit every cell checks out, whatever the dispatch ref'
+        required: true
+      harness:
+        description: 'The harness program'
+        default: routing-compare
+      args:
+        description: 'The harness flags, verbatim'
+        required: true
+      seeds:
+        description: 'RngRun range <first>-<last>; empty = in args'
+        default: ''
+      cell:
+        description: 'Cell name ([a-z0-9][a-z0-9._-]*)'
+        default: ''
+      label:
+        description: 'Run name (<generation>/<arm>/<cell>), set by ns3-campaign'
+        default: ''
+      key:
+        description: 'Cell key (64 hex) ns3-campaign computes over every pinned input; written into ##PROV## and the artifact name, so a later campaign reuses the cell; empty = none'
+        default: ''
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  cell:
+    permissions:
+      contents: read
+      packages: read
+    uses: swarm-routing/.github/.github/workflows/reusable-benchmark-cell.yml@01ca90d7cb417b3a5806859f11ad54c5f6391024 # main@2026-12-06
+    with:
+      image: ${{ inputs.image }}
+      source_sha: ${{ inputs.source_sha }}
+      harness: ${{ inputs.harness }}
+      args: ${{ inputs.args }}
+      seeds: ${{ inputs.seeds }}
+      cell: ${{ inputs.cell }}
+      key: ${{ inputs.key }}
+      modules: beesensor=ns3
+      dependencies: |
+        swarm-core=swarm-routing/swarm-adapter-ns3@8181a491cff4dbde8b0fdd7b11278fc022b0a172
+        routing-bench=swarm-routing/sim-tools@a30b425d0d8b434d53d8cb30a32a81f68febb3d7:ns3/routing-bench

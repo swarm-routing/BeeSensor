@@ -1,0 +1,64 @@
+# The change-test smoke (#129): BeeSensor at a PR's head against its base,
+# paired on identical seeds (org rule 6), on the WSN convergecast family
+# (golden rule 13; swarm-routing/sim-tools#55), 20 seeds. Run it for any PR
+# that changes core/ or ns3/, or as the template of a switch's A/B (#126), and
+# put the verdicts in the PR.
+#
+# The cell is the family's smallest, wsn-49 (swarm-routing/sim-tools
+# scenarios/wsn-convergecast/preset.toml, docs/families/wsn-convergecast.md):
+# 49 static nodes at random in 140 m x 140 m, a 35 m disk, 300 s, every node
+# but node 0 (the sink) reporting 512 bit/s to it, and every node on a 20 J
+# battery drained at the CC1000's mote-class currents (--energySource=1,
+# swarm-routing/sim-tools#453), so ##ENERGY## carries the lifetime per seed.
+# beesensor alone in the harness, 20 seeds (1-20) in one job. The harness is
+# routing-bench at the sim-tools commit benchmark-cell.yml pins (a30b425, the
+# family's commit, swarm-routing/sim-tools#484).
+#
+# Both arms run on ns3-dev `latest-optimized` (ns-3's release profile on the
+# release ns-3 supports), a rolling tag (`rolling_image: true`, ns3-campaign
+# v1.1.4+, swarm-routing/sim-tools#330): the first `dispatch` resolves it to a
+# digest and records it in the campaign's state, every cell runs on that
+# digest, and `verdicts` prints it first, so a PR's verdict lines name the
+# image. An anchor or anything published pins a digest instead.
+#
+# For a PR: copy this plan, set `generation` to a new id and `pins` to the
+# PR's base and head commits, then (sim-tools checked out next to this repo):
+#
+#   P=tools/bench/campaigns/smoke.yaml
+#   C="python3 ../sim-tools/python/ns3_tool/campaign.py"   # or `ns3-campaign`
+#   $C plan $P                                      # 2 jobs; dispatches nothing
+#   $C dispatch $P --cap 4                          # re-run until all are dispatched
+#   $C status $P                                    # every 15 min or so
+#   G=$(python3 -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["generation"])' $P)
+#   $C collect $P --out ".campaign/$G/cells"
+#   grep -ho '\(swarm-core\|routing-bench\)@[0-9a-f]*' ".campaign/$G/cells"/*.txt | sort -u
+#                                                   # 2 lines: one dependency set in every cell
+#   $C verdicts $P --dir ".campaign/$G/cells"
+#
+# `verdicts` prints the paired 95 % CI of head minus base per cell
+# (bench_parse --ab --proto beesensor). The pins below are an example pair,
+# not yet run: main's head when this plan landed (770b729, #131: the
+# parallel-scouting switch, default off, so expected to change no beesensor
+# row) against its parent (14fa36c, #130). A PR's copy replaces both.
+generation: smoke-770b729-14fa36c
+ref: main
+repo: swarm-routing/BeeSensor
+workflow: benchmark-cell.yml
+program: routing-compare
+cap: 4
+control: base
+rolling_image: true
+image: ghcr.io/swarm-routing/ns3-dev:latest-optimized
+pins:
+  base: {source_sha: 14fa36cf06aa7b5e11038673fb614d15fc2fb811}
+  head: {source_sha: 770b729dca1b9db989cbd5011a4473738176b864}
+
+arms:
+  base: ""
+  head: ""
+
+cells:
+  wsn-49: {workflow: benchmark-cell.yml, inputs: {harness: routing-compare, args: "--nNodes=49 --areaX=140 --areaY=140 --range=35 --time=300 --pause=300 --flows=49 --cbrBps=512 --sink=0 --energySource=1 --energyJ=20 --voltageV=3.0 --txCurrentA=0.0165 --rxCurrentA=0.0096 --idleCurrentA=0.0096 --diag --firstRun=1 --runs=20 --protocols=beesensor"}}
+
+jobs:
+  - {arms: [base, head], cells: "*"}
