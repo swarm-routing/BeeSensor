@@ -522,6 +522,84 @@ void TestForgMeasuredFromLastReturn(Checker& c) {
              "with no return for FORG while foragers are out, the path is removed");
 }
 
+void TestPathRemovalByDance(Checker& c) {
+    // [SUF12] §4.5.2 with Config::pathRemovalByDance: DN_n is the path's
+    // forager budget; at zero the path waits FORAGERWAIT for a swarm, then goes
+    Config config;
+    config.pathRemovalByDance = true;
+    config.foragerTtl = 1000;  // only the dance rule removes the path here
+    Net net(5, kLine, {4}, config);
+    net.event(0);
+    net.run();
+    c.expect(net.at(0).paths().size() == 1 && net.at(0).paths()[0].foragersLeft == 10,
+             "a new path has DN_n = 10 foragers");
+    for (int i = 0; i < 3; ++i)
+        net.event(0);
+    net.dropQueued();  // three foragers lost
+    net.timers.advance(1.2);
+    c.expect(net.at(0).paths().size() == 1,
+             "unreturned foragers past FORG do not remove a path that has foragers left");
+    for (int i = 0; i < 7; ++i)
+        c.expect(net.event(0).action == RouteAction::Unicast, "the budget's foragers go out");
+    net.dropQueued();
+    const int scouts = net.transmissions[Kind::ForwardScout];
+    c.expect(net.event(0).action == RouteAction::Queue,
+             "at DN zero the path is invalid: the event waits, no scout while it exists");
+    c.expect(net.transmissions[Kind::ForwardScout] == scouts, "no forward scout yet");
+    net.timers.advance(1.2 + config.foragerReturnWait + 0.01);
+    c.expect(net.at(0).paths().empty(), "no swarm within FORAGERWAIT: the path is removed");
+    c.expect(net.transmissions[Kind::ForwardScout] == scouts + 1,
+             "every path broken and an event waiting: forward scouting starts");
+}
+
+void TestDanceBudgetRefilledBySwarm(Checker& c) {
+    Config config;
+    config.pathRemovalByDance = true;
+    config.foragerTtl = 1000;
+    Net net(5, kLine, {4}, config);
+    net.event(0);
+    net.run();
+    for (int i = 0; i < 10; ++i)
+        net.event(0);
+    net.run();  // the foragers reach the sink and wait for their swarm
+    c.expect(net.event(0).action == RouteAction::Queue, "the budget is spent: the event waits");
+    net.at(0).setQueuedEvents(1);
+    net.advance(net.clock.t + config.sinkSwarmWait + 0.01);
+    const auto& paths = net.at(0).paths();
+    c.expect(paths.size() == 1 && paths[0].foragersLeft == paths[0].dance && paths[0].dance > 0,
+             "the returning swarm refills the budget with eq. (2)'s DN_n");
+    c.expect(net.routeReady[0] == 1, "and releases the waiting event");
+    net.advance(net.clock.t + config.foragerReturnWait + 0.5);
+    c.expect(net.at(0).paths().size() == 1, "a refilled path is not removed");
+}
+
+void TestRhoUnchangedByDanceRemoval(Checker& c) {
+    // the switch changes only when a path is valid: eq. (3)'s split over the
+    // same dance numbers is the same, forager by forager
+    auto hops = [](bool on) {
+        Config config;
+        config.pathRemovalByDance = on;
+        config.foragerTtl = 1000;
+        Net net(4, {{0, 1}, {0, 2}, {1, 3}, {2, 3}}, {3}, config);
+        net.energies[1]->level = 0.9;  // DN 9
+        net.energies[2]->level = 0.3;  // DN 3: 12 foragers cover a window of 10
+        net.event(0);
+        net.run();
+        std::vector<NodeAddress> next;
+        for (int i = 0; i < 10; ++i)
+            next.push_back(net.event(0).nextHop);
+        return next;
+    };
+    const auto off = hops(false);
+    const auto on = hops(true);
+    int toRich = 0;
+    for (NodeAddress n : on)
+        toRich += n == 1 ? 1 : 0;
+    c.expect(off == on, "the same next hops with the switch on and off");
+    c.expect(toRich == 8, "M * rho: 7.5 : 2.5, the tied remainder to the older path (" +
+                              std::to_string(toRich) + " of 10 on the richer path)");
+}
+
 void TestTimersFireOnARoundingScheduler(Checker& c) {
     // ns-3 keeps time in integer nanoseconds (#92): a timer can fire a
     // fraction of a nanosecond before the double deadline the core computed.

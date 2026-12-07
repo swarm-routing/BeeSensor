@@ -13,6 +13,7 @@
 #include "ns3/basic-energy-source-helper.h"
 #include "ns3/beesensor-helper.h"
 #include "ns3/beesensor-routing-protocol.h"
+#include "ns3/boolean.h"
 #include "ns3/double.h"
 #include "ns3/inet-socket-address.h"
 #include "ns3/ipv4-header.h"
@@ -287,6 +288,7 @@ struct Scenario {
     double lateAt = 0;
     double queueMaxAge = 0;  ///< > 0: every node's deferred-queue MaxAge (s)
     double range = 100.0;
+    bool pathRemovalByDance = false;  ///< every node's attribute PathRemovalByDance
 };
 
 struct ScenarioResult {
@@ -349,6 +351,12 @@ ScenarioResult RunScenario(const Scenario& s) {
     BeeSensorHelper bee;
     bee.SetSinks(NodeContainer(n.Get(s.sink)));
     bee.Install(n);
+    if (s.pathRemovalByDance) {
+        for (uint32_t i = 0; i < n.GetN(); ++i) {
+            n.Get(i)->GetObject<RoutingProtocol>()->SetAttribute("PathRemovalByDance",
+                                                                 BooleanValue(true));
+        }
+    }
     // an EnergySourceContainer is an Object: never copy-assigned, only kept
     std::vector<Ptr<energy::EnergySource>> sources;
     if (s.battery) {
@@ -503,6 +511,25 @@ private:
                               "every event of the source two hops away");
         NS_TEST_EXPECT_MSG_GT(r.paths[2], 0u, "the source holds a path");
         NS_TEST_EXPECT_MSG_EQ(r.paths[1], 0u, "a relay holds no path of its own");
+    }
+};
+
+class DanceRemovalChainTest : public TestCase {
+public:
+    DanceRemovalChainTest()
+        : TestCase("adapter: PathRemovalByDance reaches the core; the chain still delivers") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(3, 80.0);
+        s.sources = {2};
+        s.packets = 30;  // three times a full path's 10 foragers: swarms must refill it
+        s.time = 25.0;
+        s.pathRemovalByDance = true;
+        const ScenarioResult r = RunScenario(s);
+        NS_TEST_EXPECT_MSG_GT_OR_EQ((r.rx.contains(2) ? r.rx.at(2) : 0u) * 10, s.packets * 9,
+                                    "at least 90 % of the events with the switch on");
     }
 };
 
@@ -761,6 +788,7 @@ public:
         AddTestCase(new FailsClosedTest, Duration::QUICK);
         AddTestCase(new FuzzTest, Duration::QUICK);
         AddTestCase(new ChainDeliveryTest, Duration::QUICK);
+        AddTestCase(new DanceRemovalChainTest, Duration::QUICK);
         AddTestCase(new GridDeliveryTest, Duration::QUICK);
         AddTestCase(new EventInScoutTest, Duration::QUICK);
         AddTestCase(new EnergyPortTest, Duration::QUICK);

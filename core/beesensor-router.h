@@ -68,6 +68,12 @@ struct Path {
     /// one; one with foragers out and no return for FORG is removed.
     Time oldestOutstanding = 0;
     Time lastActive = 0;  ///< last forager sent or returned
+    /// Config::pathRemovalByDance only: the foragers the path has left, DN_n
+    /// at its last computation less those sent since ([SUF12] §4.5.2); at
+    /// zero the path is not chosen.
+    std::uint32_t foragersLeft = 0;
+    /// When foragersLeft reached zero: FORAGERWAIT counts from here.
+    Time danceZeroAt = 0;
 };
 
 /// The reward of [SUF12] eq. (1), R = E/H (fidelity.md, Parameters: reward of
@@ -185,6 +191,13 @@ private:
     void sendSwarm(PathKey key);
     void armSwarmTimer();
     void onSwarmTimer();
+    /// Config::pathRemovalByDance: whether the path may take a forager.
+    bool usable(const Path& p) const { return !config_.pathRemovalByDance || p.foragersLeft > 0; }
+    /// Sets a path's forager budget to its dance number ([SUF12] §4.5.2).
+    void refill(Path& p);
+    void spend(Path& p);
+    void armDanceTimer();
+    void onDanceTimer();
     void sent(Kind kind, bool broadcast);
     void received(Kind kind);
 
@@ -212,6 +225,8 @@ private:
     Time retryDue_ = 0;             ///< the search timeout the retry timer was armed for
     bool swarmTimerArmed_ = false;  ///< one swarm timer at a time, for every waiting group
     Time swarmDue_ = 0;             ///< the departure the swarm timer was armed for
+    bool danceTimerArmed_ = false;  ///< one FORAGERWAIT timer at a time, for every spent path
+    Time danceDue_ = 0;             ///< the removal the FORAGERWAIT timer was armed for
     // every node
     std::map<GenKey, ScoutEntry> scoutCache_;
     std::deque<GenKey> scoutOrder_;

@@ -69,7 +69,15 @@ TypeId RoutingProtocol::GetTypeId() {
                           "collide (docs/fidelity.md, Parameters: forward-scout broadcast jitter).",
                           TimeValue(MilliSeconds(10)),
                           MakeTimeAccessor(&RoutingProtocol::m_broadcastJitter),
-                          MakeTimeChecker(Seconds(0)));
+                          MakeTimeChecker(Seconds(0)))
+            .AddAttribute("PathRemovalByDance",
+                          "core::Config::pathRemovalByDance: a path's dance number is its forager "
+                          "budget, and a spent path is removed after FORAGERWAIT with no swarm "
+                          "back ([SUF12] §4.5.2; docs/fidelity.md, path maintenance). Default "
+                          "off, v0's unreturned-forager rule. Read when the router is created.",
+                          BooleanValue(false),
+                          MakeBooleanAccessor(&RoutingProtocol::m_pathRemovalByDance),
+                          MakeBooleanChecker());
     SwarmRoutingBase::SetKindNames(tid, KindNames());
     return tid;
 }
@@ -119,9 +127,11 @@ void RoutingProtocol::DropRouter() {
 
 void RoutingProtocol::CreateRouter() {
     // The protocol constants are core::Config's defaults, each sourced in
-    // docs/fidelity.md.
-    m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, core::Config{},
-                                              m_clock, Rng(), Timers(), &m_energy);
+    // docs/fidelity.md; the default-off switches come from the attributes.
+    core::Config config;
+    config.pathRemovalByDance = m_pathRemovalByDance;
+    m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, config, m_clock,
+                                              Rng(), Timers(), &m_energy);
     m_router->setObserver(&Observer());
     m_router->setControlSink([this](const core::Decision& d) {
         if (d.action == RouteAction::Broadcast && d.message) {
