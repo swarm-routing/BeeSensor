@@ -20,6 +20,8 @@ core/       simulator-agnostic algorithm + unit tests (no simulator headers; MIT
   test/                plain CMake + ctest: wire roundtrip/fuzz, each rule, end to end on small topologies
 ns3/        (planned) the ns-3 contrib module `beesensor` (GPL-2.0-only)
 docs/       fidelity.md (the paper-fidelity sheet), references.bib, roadmap.md (the release ladder), adr/, rcapa/
+tools/bench/campaigns/   campaign plans: smoke.yaml (the change-test smoke against the base, WSN convergecast wsn-49)
+.github/workflows/benchmark-cell.yml   one benchmark cell at a pinned source_sha (reusable-benchmark-cell.yml, build mode); dispatched by ns3-campaign
 ```
 
 ## Build & verify
@@ -28,6 +30,44 @@ docs/       fidelity.md (the paper-fidelity sheet), references.bib, roadmap.md (
 make help    # the org's standard target names: build, test, lint, format, check, clean, shell, ci
 make check   # the local gates: lint, test, licence headers, org-sync (CI also checks the PR title and the review gate)
 ```
+
+Benchmarks (#129, swarm-routing/.github#156): change tests, switch A/Bs
+(#126) and the anchor run here, released versions in swarm-routing/benchmarks
+(its ADR-0002). `.github/workflows/benchmark-cell.yml` is a thin caller of
+swarm-routing/.github's `reusable-benchmark-cell.yml` in build mode: each cell
+checks out its `source_sha`, builds `beesensor` with swarm-adapter-ns3 at the
+commit of the release `ns3.yml` names (built on the swarm-core release
+`swarm-core.lock` names) and routing-bench at a pinned sim-tools commit (one
+carrying the WSN convergecast family, swarm-routing/sim-tools#484) on the
+ns3-dev image given by digest, and runs `routing-compare`. Campaign plans live
+in `tools/bench/campaigns/` and run through `ns3-campaign`
+(swarm-routing/sim-tools `python/ns3_tool/change_plan.py`; its docstring is the
+plan format). Every plan runs on the WSN convergecast family (golden rule 13;
+sim-tools `scenarios/wsn-convergecast/`, `docs/families/wsn-convergecast.md`):
+its cells' flags verbatim, the battery included (`--energySource=1`).
+`smoke.yaml` is the change-test smoke: BeeSensor at a PR's head against its
+base, cell `wsn-49`, 20 paired seeds. For a PR that changes `core/` or `ns3/`,
+copy it with a new `generation` and the PR's base and head commits in `pins`,
+then:
+
+```bash
+pip install pyyaml                                    # a YAML plan needs PyYAML
+C="python3 ../sim-tools/python/ns3_tool/campaign.py"   # or ns3-campaign (pip install ../sim-tools/python)
+$C plan P.yaml                                        # every job; dispatches nothing
+$C dispatch P.yaml --cap 4                            # resumable: re-run until every label is logged
+$C status P.yaml --brief                              # poll lightly (15 min)
+G=$(python3 -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["generation"])' P.yaml)
+$C collect P.yaml --out ".campaign/$G/cells"          # rejects a cell whose ##PROV## is not its pin or the campaign's one dependency set
+$C verdicts P.yaml --dir ".campaign/$G/cells"         # head minus base, paired 95 % CI per cell
+```
+
+and put the `verdicts` lines in the PR (no hand numbers, sim-tools rule 13).
+The dependency commits come from `benchmark-cell.yml` at the dispatch ref
+(`main`), not from the plan, and `collect` also rejects a cell whose
+`##PROV## modules=` dependency commits are not the one set the campaign's
+cells recorded first: do not merge a change to that file's `dependencies`
+while a campaign is in flight, or its later cells are rejected. State lives in
+`.campaign/<generation>/` (git-ignored); a cell's artifact is kept 7 days.
 
 <!-- org-sync:begin dependencies -->
 ## How this repository gets swarm-core and ns3-tools
