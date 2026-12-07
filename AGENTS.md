@@ -18,9 +18,14 @@ core/       simulator-agnostic algorithm + unit tests (no simulator headers; MIT
   beesensor-wire.*     forward/backward scout, swarm and forager header: versioned, little-endian (rule 3)
   beesensor-router.*   per-node state and decisions (packer, scouts, foragers, swarms; ports in, RouteDecisions out)
   test/                plain CMake + ctest: wire roundtrip/fuzz, each rule, end to end on small topologies
-ns3/        (planned) the ns-3 contrib module `beesensor` (GPL-2.0-only)
+ns3/        the ns-3 contrib module `beesensor` (GPL-2.0-only), compiling core/ on swarm-core
+  model/               the header and the adapter (beesensor-routing-protocol.*: SwarmRoutingBase carrying out the core's
+                       decisions; PathRemovalByDance and ScoutSuppression attributes, default off)
+  helper/              the helper and beesensor-bench-arms.cc, the `beesensor` arm of sim-tools' routing-compare
+  examples/, test/     beesensor-example.cc; the `test.py -s beesensor` suite
 docs/       fidelity.md (the paper-fidelity sheet), references.bib, roadmap.md (the release ladder), adr/, rcapa/
-tools/bench/campaigns/   campaign plans: smoke.yaml (the change-test smoke against the base, WSN convergecast wsn-49)
+tools/bench/campaigns/   campaign plans: smoke.yaml (the change-test smoke against the base, WSN convergecast wsn-49),
+                         switch-ab.yaml (the A/B of the two default-off switches, #126)
 .github/workflows/benchmark-cell.yml   one benchmark cell at a pinned source_sha (reusable-benchmark-cell.yml, build mode); dispatched by ns3-campaign
 ```
 
