@@ -11,6 +11,11 @@
 //   BackwardScout  ver kind | scoutId u32 | source i32 | sink i32 | pathId u32 | hops u8 | energy u16  21 bytes
 //   Swarm          ver kind | source i32 | sink i32 | pathId u32 | foragers u16 | hops u8 | energy u16  19 bytes
 //   DataHeader     ver kind | source i32 | sink i32 | pathId u32 | hops u8 | energy u16                17 bytes
+//   Beacon         ver kind | source i32 | energy u16                                                  8 bytes
+//
+// Version 2 (#126) added the Beacon and the transit forager: a DataHeader
+// whose pathId is kTransitPathId, sent to its `sink`, a neighbour whose beacon
+// made it this node's sink ([SUF12] §4.2.3, §4.3). Version 1 had neither.
 //
 // `energy` is the least residual energy seen on the path, in units of 1/10000
 // of a full battery (0..10000); kEnergyUnset (0xFFFF) is the "infinite" start
@@ -30,7 +35,9 @@ namespace beesensor::core {
 
 using swarm::core::NodeAddress;
 
-inline constexpr std::uint8_t kWireVersion = 1;
+inline constexpr std::uint8_t kWireVersion = 2;
+/// The path ID of a transit forager; a sink never gives a path this ID.
+inline constexpr std::uint32_t kTransitPathId = 0;
 inline constexpr std::uint16_t kEnergyUnset = 0xFFFF;
 inline constexpr std::uint16_t kEnergyFull = 10000;
 
@@ -39,6 +46,7 @@ enum class Kind : std::uint8_t {
     BackwardScout = 2,
     Swarm = 3,
     Data = 4,
+    Beacon = 5,
 };
 
 struct ForwardScout {
@@ -79,7 +87,15 @@ struct DataHeader {
     bool operator==(const DataHeader&) const = default;
 };
 
-using Message = std::variant<ForwardScout, BackwardScout, Swarm, DataHeader>;
+/// A source that found a path tells its neighbours so, with its residual
+/// energy ([SUF12] §4.2.3): they send it their events as transit foragers.
+struct Beacon {
+    NodeAddress source = swarm::core::kInvalidAddress;
+    std::uint16_t energy = kEnergyUnset;
+    bool operator==(const Beacon&) const = default;
+};
+
+using Message = std::variant<ForwardScout, BackwardScout, Swarm, DataHeader, Beacon>;
 
 /// The encoded message, version byte first.
 std::vector<std::uint8_t> encode(const Message& m);

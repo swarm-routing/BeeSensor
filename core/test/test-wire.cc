@@ -19,16 +19,21 @@ namespace {
 
 std::vector<Message> samples() {
     return {
-        ForwardScout{7, 3, 2, 4321},           ForwardScout{0xFFFFFFFFu, -5, 255, kEnergyUnset},
-        BackwardScout{9, 1, 4, 77, 5, 1200},   Swarm{1, 4, 77, 12, 5, 900},
+        ForwardScout{7, 3, 2, 4321},
+        ForwardScout{0xFFFFFFFFu, -5, 255, kEnergyUnset},
+        BackwardScout{9, 1, 4, 77, 5, 1200},
+        Swarm{1, 4, 77, 12, 5, 900},
         DataHeader{1, 4, 77, 3, kEnergyUnset},
+        Beacon{3, 4321},
+        DataHeader{2, 3, kTransitPathId, 0, kEnergyUnset},
     };
 }
 
 }  // namespace
 
 void TestWireRoundtrip(Checker& c) {
-    const std::vector<std::size_t> sizes{13, 13, 21, 19, 17};
+    const std::vector<std::size_t> sizes{13, 13, 21, 19, 17, 8, 17};
+    c.expect(kWireVersion == 2, "version 2: the beacon and the transit forager");
     const auto msgs = samples();
     for (std::size_t i = 0; i < msgs.size(); ++i) {
         const auto bytes = encode(msgs[i]);
@@ -42,6 +47,10 @@ void TestWireRoundtrip(Checker& c) {
     // little-endian: the scout ID's low byte follows version and kind
     const auto fs = encode(ForwardScout{0x04030201u, 0, 0, 0});
     c.expect(fs[2] == 0x01 && fs[5] == 0x04, "fields are little-endian");
+    const auto bc = encode(Beacon{0x04030201, 0x0605});
+    c.expect(bc[1] == static_cast<std::uint8_t>(Kind::Beacon) && bc[2] == 0x01 && bc[5] == 0x04 &&
+                 bc[6] == 0x05 && bc[7] == 0x06,
+             "the beacon's kind byte, then its fields little-endian");
 }
 
 void TestWireFailsClosed(Checker& c) {
@@ -59,6 +68,17 @@ void TestWireFailsClosed(Checker& c) {
     auto longer = bytes;
     longer.push_back(0);
     c.expect(!decode(longer), "trailing bytes are refused");
+    auto v1 = bytes;
+    v1[0] = 1;
+    c.expect(!decode(v1), "a version-1 message is refused (no beacon, no transit forager)");
+    const auto beacon = encode(Beacon{3, 4321});
+    for (std::size_t n = 0; n < beacon.size(); ++n) {
+        std::vector<std::uint8_t> shorter(beacon.begin(), beacon.begin() + static_cast<long>(n));
+        c.expect(!decode(shorter), "a beacon cut to " + std::to_string(n) + " bytes is refused");
+    }
+    auto beaconLonger = beacon;
+    beaconLonger.push_back(0);
+    c.expect(!decode(beaconLonger), "a beacon with trailing bytes is refused");
 }
 
 void TestWireFuzz(Checker& c) {
@@ -70,7 +90,7 @@ void TestWireFuzz(Checker& c) {
     for (int i = 0; i < 5000; ++i) {
         // a random valid message roundtrips
         Message m;
-        switch (rng.uniformInt(4)) {
+        switch (rng.uniformInt(5)) {
         case 0:
             m = ForwardScout{u32(), static_cast<NodeAddress>(u32()), u8(), u16()};
             break;
@@ -89,6 +109,9 @@ void TestWireFuzz(Checker& c) {
                       u16(),
                       u8(),
                       u16()};
+            break;
+        case 3:
+            m = Beacon{static_cast<NodeAddress>(u32()), u16()};
             break;
         default:
             m = DataHeader{static_cast<NodeAddress>(u32()), static_cast<NodeAddress>(u32()), u32(),

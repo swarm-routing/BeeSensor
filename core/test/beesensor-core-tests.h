@@ -59,6 +59,9 @@ void TestTimersFireOnARoundingScheduler(Checker& c);
 void TestPathRemovalByDance(Checker& c);
 void TestDanceBudgetRefilledBySwarm(Checker& c);
 void TestRhoUnchangedByDanceRemoval(Checker& c);
+void TestScoutSuppressionAndTransit(Checker& c);
+void TestSuppressionWaitEnds(Checker& c);
+void TestBeaconChoiceAndBounds(Checker& c);
 
 struct NamedTest {
     const char* name;

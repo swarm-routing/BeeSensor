@@ -112,13 +112,29 @@ public:
 
     /// The packer: one event generated at this node.
     EventDecision onEvent();
+    /// The packer for an event a transit forager brought ([SUF12] §4.3), as
+    /// onData does for it: it never leaves on a beacon (one transit hop). The
+    /// host calls it again for such an event it held (Queue).
+    EventDecision onTransitEvent() { return pack(true); }
     /// A forward scout from neighbour `from`. A sink returns Deliver (for the
     /// first copy of a generation) and/or Unicast backward scouts.
     std::vector<Decision> onForwardScout(const ForwardScout& scout, NodeAddress from);
     Decision onBackwardScout(const BackwardScout& scout, NodeAddress from);
     /// A forager from `from`; `header` is updated in place (hops, energy).
+    /// A transit forager for this node (isTransit) is an event handed to its
+    /// packer ([SUF12] §4.3): the packer's decision comes back, a forager
+    /// (Unicast, its own DataHeader), a forward scout carrying it (Broadcast),
+    /// Queue (the host holds it as this node's own event) or Drop.
     Decision onData(DataHeader& header, NodeAddress from);
     Decision onSwarm(const Swarm& swarm, NodeAddress from);
+    /// A neighbour's beacon ([SUF12] §4.2.3); Config::scoutSuppression only.
+    Decision onBeacon(const Beacon& beacon, NodeAddress from);
+    /// A transit forager whose sink is this node.
+    bool isTransit(const DataHeader& h) const {
+        return h.pathId == kTransitPathId && h.sink == self_;
+    }
+    /// Beacons kept (at most beaconTableSize, read as at least 1).
+    std::size_t beaconEntries() const { return beacons_.size(); }
 
     NodeAddress self() const { return self_; }
     bool isSink() const { return isSink_; }
@@ -168,6 +184,11 @@ private:
         std::uint8_t hops = 0;
         std::uint16_t energy = kEnergyUnset;
     };
+    struct BeaconEntry {
+        NodeAddress node = swarm::core::kInvalidAddress;
+        std::uint16_t energy = kEnergyUnset;
+        Time at = 0;
+    };
     using GenKey = std::pair<NodeAddress, std::uint32_t>;   // (source, scoutId)
     using PathKey = std::pair<NodeAddress, std::uint32_t>;  // (sink, pathId)
 
@@ -198,6 +219,13 @@ private:
     void spend(Path& p);
     void armDanceTimer();
     void onDanceTimer();
+    /// The packer; `transit` is an event a transit forager brought, which
+    /// never leaves on another beacon (no transit loop).
+    EventDecision pack(bool transit);
+    /// The live beacon with the most residual energy, or nullptr.
+    const BeaconEntry* bestBeacon();
+    void armDeferTimer();
+    void onDeferTimer();
     void sent(Kind kind, bool broadcast);
     void received(Kind kind);
 
@@ -227,6 +255,12 @@ private:
     Time swarmDue_ = 0;             ///< the departure the swarm timer was armed for
     bool danceTimerArmed_ = false;  ///< one FORAGERWAIT timer at a time, for every spent path
     Time danceDue_ = 0;             ///< the removal the FORAGERWAIT timer was armed for
+    // Config::scoutSuppression
+    std::vector<BeaconEntry> beacons_;  ///< at most config_.beaconTableSize, oldest first
+    Time deferUntil_ = 0;               ///< own scouting deferred until then
+    bool deferring_ = false;            ///< a neighbour's forward scout was heard
+    bool deferTimerArmed_ = false;      ///< one deferral timer at a time
+    Time deferDue_ = 0;                 ///< the deferral end the timer was armed for
     // every node
     std::map<GenKey, ScoutEntry> scoutCache_;
     std::deque<GenKey> scoutOrder_;

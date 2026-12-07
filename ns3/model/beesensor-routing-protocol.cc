@@ -28,9 +28,9 @@ namespace {
 constexpr uint8_t kUdpProtocol = 17;
 using swarm::core::RouteAction;
 
-// A forager starts with the core's version and kind bytes (01 04); a control
+// A forager starts with the core's version and kind bytes (02 04); a control
 // datagram with its UDP ports. Read as a UDP source port, a forager's front is
-// 0x0104, so the two never meet while the control port differs from it.
+// 0x0204, so the two never meet while the control port differs from it.
 static_assert(RoutingProtocol::kBeeSensorPort !=
               ((core::kWireVersion << 8) | static_cast<uint8_t>(core::Kind::Data)));
 
@@ -39,10 +39,10 @@ Ptr<Packet> Encode(const core::Message& m) {
 }
 
 /// The core's control kinds, named for the observer's readers.
-const std::array<swarm::core::KindName, 4>& KindNames() {
-    static const std::array<swarm::core::KindName, 4> names = [] {
-        std::array<swarm::core::KindName, 4> n{};
-        for (uint8_t k = 1; k <= 4; ++k) {
+const std::array<swarm::core::KindName, 5>& KindNames() {
+    static const std::array<swarm::core::KindName, 5> names = [] {
+        std::array<swarm::core::KindName, 5> n{};
+        for (uint8_t k = 1; k <= 5; ++k) {
             n[k - 1] = {k, core::kindName(k)};
         }
         return n;
@@ -77,6 +77,15 @@ TypeId RoutingProtocol::GetTypeId() {
                           "off, v0's unreturned-forager rule. Read when the router is created.",
                           BooleanValue(false),
                           MakeBooleanAccessor(&RoutingProtocol::m_pathRemovalByDance),
+                          MakeBooleanChecker())
+            .AddAttribute("ScoutSuppression",
+                          "core::Config::scoutSuppression: a node that hears a neighbour's forward "
+                          "scout holds its events instead of scouting, and sends them as transit "
+                          "foragers to the neighbour whose beacon has the most energy ([SUF12] "
+                          "§4.2.3, §4.3; docs/fidelity.md). Default off. Read when the router is "
+                          "created.",
+                          BooleanValue(false),
+                          MakeBooleanAccessor(&RoutingProtocol::m_scoutSuppression),
                           MakeBooleanChecker());
     SwarmRoutingBase::SetKindNames(tid, KindNames());
     return tid;
@@ -130,6 +139,7 @@ void RoutingProtocol::CreateRouter() {
     // docs/fidelity.md; the default-off switches come from the attributes.
     core::Config config;
     config.pathRemovalByDance = m_pathRemovalByDance;
+    config.scoutSuppression = m_scoutSuppression;
     m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, config, m_clock,
                                               Rng(), Timers(), &m_energy);
     m_router->setObserver(&Observer());
@@ -240,7 +250,7 @@ void RoutingProtocol::DropData(Ptr<const Packet> payload, const Ipv4Header& head
 
 RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const Ipv4Header& header,
                                                     const UnicastForwardCallback& ucb,
-                                                    const ErrorCallback& ecb) {
+                                                    const ErrorCallback& ecb, bool transit) {
     if (header.GetProtocol() != kUdpProtocol) {
         // BeeSensor carries the sensors' events (UDP); nothing else rides it.
         DropData(p, header, ecb);
@@ -254,7 +264,7 @@ RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const I
         DropData(p, header, ecb);
         return Outcome::Dropped;
     }
-    const core::Decision d = m_router->onEvent().decision;
+    const core::Decision d = (transit ? m_router->onTransitEvent() : m_router->onEvent()).decision;
     NS_LOG_DEBUG("event for " << header.GetDestination() << ": action "
                               << static_cast<int>(d.action) << " next "
                               << ToIpv4Address(d.nextHop));
@@ -290,7 +300,8 @@ void RoutingProtocol::Resume() {
         std::vector<DeferredPacket> again;
         for (DeferredPacket& e : GetDeferredQueue()->Release(dst)) {
             if (!m_router) return;
-            switch (Originate(e.packet, e.header, e.ucb, e.ecb)) {
+            // a held transit event keeps to one transit hop (its hold class)
+            switch (Originate(e.packet, e.header, e.ucb, e.ecb, e.holdClass == kTransitHoldClass)) {
             case Outcome::Sent:
                 GetDeferredQueue()->NoteForwarded(e);
                 break;
@@ -364,6 +375,15 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
     const swarm::core::NodeAddress from =
         p->PeekPacketTag(prev) ? ToNodeAddress(prev.Get()) : swarm::core::kInvalidAddress;
     core::DataHeader forager = *h;
+    const bool transit = m_router->isTransit(forager);
+    if (transit) {
+        ++m_transitReceived;
+        // a neighbour's event for this node's packer (fidelity.md, transit
+        // foragers): the core admits it by the events the queue still holds,
+        // as for this node's own
+        GetDeferredQueue()->Purge();
+        m_router->setQueuedEvents(GetDeferredQueue()->Size());
+    }
     const core::Decision d = m_router->onData(forager, from);
     NS_LOG_DEBUG("forager of " << ToIpv4Address(forager.source) << " path " << forager.pathId
                                << ": action " << static_cast<int>(d.action) << " next "
@@ -378,6 +398,22 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
     } else if (d.action == RouteAction::Unicast && d.message && FitsOneFrame(p->GetSize())) {
         SendForager(payload, header, std::get<core::DataHeader>(*d.message),
                     ToIpv4Address(d.nextHop), ucb);
+    } else if (transit && d.action == RouteAction::Broadcast && d.message &&
+               payload->GetSize() <= MaxEventSize()) {
+        // the packer found no path for the neighbour's event: it rides in this
+        // node's forward scout, its IP header then its payload, as an own event
+        Ptr<Packet> event = payload->Copy();
+        Ipv4Header ip = header;
+        ip.SetPayloadSize(payload->GetSize());
+        event->AddHeader(ip);
+        Broadcast(MakeControlPacket(*d.message, event));
+    } else if (transit && d.action == RouteAction::Queue) {
+        // held in the event cache with this node's own events, until
+        // RouteReady; its hold class marks it a transit event for Resume
+        Ipv4Header ip = header;
+        ip.SetPayloadSize(payload->GetSize());
+        m_deferred.insert(ip.GetDestination());
+        Defer(payload, ip, ucb, ecb, kTransitHoldClass);
     } else {
         // no forwarding entry for its path, or a smaller MTU here than at the
         // source: a fragmented forager would lose its header past this relay
@@ -426,6 +462,8 @@ void RoutingProtocol::RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address r
         Execute(m_router->onBackwardScout(*b, f), Encode);
     } else if (const auto* w = std::get_if<core::Swarm>(&c->message)) {
         Execute(m_router->onSwarm(*w, f), Encode);
+    } else if (const auto* bc = std::get_if<core::Beacon>(&c->message)) {
+        Execute(m_router->onBeacon(*bc, f), Encode);
     }
 }
 

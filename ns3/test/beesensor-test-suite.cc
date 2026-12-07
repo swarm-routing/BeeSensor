@@ -116,6 +116,7 @@ private:
             AScout(),
             core::BackwardScout{7, 3, 1, 42, 4, core::kEnergyUnset},
             core::Swarm{3, 1, 42, 5, 4, 1234},
+            core::Beacon{3, 4321},
         };
         for (const core::Message& m : all) {
             Ptr<Packet> p = MakeControlPacket(m);
@@ -127,7 +128,7 @@ private:
             NS_TEST_EXPECT_MSG_EQ((d->payload == nullptr), true, "no payload");
         }
         NS_TEST_EXPECT_MSG_EQ(EncodedSize(0), 0u, "kind 0 is unknown");
-        NS_TEST_EXPECT_MSG_EQ(EncodedSize(5), 0u, "kind 5 is unknown");
+        NS_TEST_EXPECT_MSG_EQ(EncodedSize(6), 0u, "kind 6 is unknown");
     }
 };
 
@@ -239,7 +240,7 @@ private:
             // half the time, a plausible front: the right version and a known kind
             if (b.size() >= 2 && (i % 2) == 0) {
                 b[0] = core::kWireVersion;
-                b[1] = static_cast<uint8_t>(1 + (i / 2) % 4);
+                b[1] = static_cast<uint8_t>(1 + (i / 2) % 5);
             }
             Ptr<Packet> p = FromBytes(b);
             if (auto d = DecodeControlPacket(p)) {
@@ -289,6 +290,7 @@ struct Scenario {
     double queueMaxAge = 0;  ///< > 0: every node's deferred-queue MaxAge (s)
     double range = 100.0;
     bool pathRemovalByDance = false;  ///< every node's attribute PathRemovalByDance
+    bool scoutSuppression = false;    ///< every node's attribute ScoutSuppression
 };
 
 struct ScenarioResult {
@@ -301,6 +303,8 @@ struct ScenarioResult {
     std::vector<std::vector<int64_t>> txAt;  ///< each node's frame transmissions (ns)
     uint32_t relayFragments = 0;             ///< IPv4 fragments node 1 sent
     uint32_t relayDatagrams = 0;             ///< IPv4 datagrams node 1 sent, whole or fragment
+    uint32_t beacons = 0;                    ///< Beacons sent, every node (ControlTx)
+    uint32_t transit = 0;                    ///< transit foragers taken, every node
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -351,11 +355,10 @@ ScenarioResult RunScenario(const Scenario& s) {
     BeeSensorHelper bee;
     bee.SetSinks(NodeContainer(n.Get(s.sink)));
     bee.Install(n);
-    if (s.pathRemovalByDance) {
-        for (uint32_t i = 0; i < n.GetN(); ++i) {
-            n.Get(i)->GetObject<RoutingProtocol>()->SetAttribute("PathRemovalByDance",
-                                                                 BooleanValue(true));
-        }
+    for (uint32_t i = 0; i < n.GetN(); ++i) {
+        Ptr<RoutingProtocol> bs = n.Get(i)->GetObject<RoutingProtocol>();
+        if (s.pathRemovalByDance) bs->SetAttribute("PathRemovalByDance", BooleanValue(true));
+        if (s.scoutSuppression) bs->SetAttribute("ScoutSuppression", BooleanValue(true));
     }
     // an EnergySourceContainer is an Object: never copy-assigned, only kept
     std::vector<Ptr<energy::EnergySource>> sources;
@@ -440,6 +443,13 @@ ScenarioResult RunScenario(const Scenario& s) {
                           }
                       }));
     }
+    for (uint32_t i = 0; i < n.GetN(); ++i) {
+        n.Get(i)->GetObject<RoutingProtocol>()->TraceConnectWithoutContext(
+            "ControlTx",
+            Callback<void, uint8_t, bool, uint32_t>([&r](uint8_t kind, bool, uint32_t) {
+                if (kind == static_cast<uint8_t>(core::Kind::Beacon)) ++r.beacons;
+            }));
+    }
     r.txAt.resize(n.GetN());
     for (uint32_t i = 0; i < n.GetN(); ++i) {
         Ptr<WifiNetDevice> w = DynamicCast<WifiNetDevice>(devices.Get(i));
@@ -454,6 +464,7 @@ ScenarioResult RunScenario(const Scenario& s) {
     for (uint32_t i = 0; i < n.GetN(); ++i) {
         Ptr<RoutingProtocol> bs = n.Get(i)->GetObject<RoutingProtocol>();
         r.paths.push_back(bs->Paths());
+        r.transit += bs->TransitReceived();
         r.energy.push_back(bs->ResidualEnergyFraction());
     }
     for (const Ptr<energy::EnergySource>& e : sources)
@@ -530,6 +541,37 @@ private:
         const ScenarioResult r = RunScenario(s);
         NS_TEST_EXPECT_MSG_GT_OR_EQ((r.rx.contains(2) ? r.rx.at(2) : 0u) * 10, s.packets * 9,
                                     "at least 90 % of the events with the switch on");
+    }
+};
+
+class ScoutSuppressionGridTest : public TestCase {
+public:
+    ScoutSuppressionGridTest()
+        : TestCase("adapter: ScoutSuppression carries beacons and transit foragers; a 3x3 grid "
+                   "still delivers") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Grid(3, 80.0);
+        s.sources = {7, 8};  // neighbours: 8 starts 0.1 s after 7 and hears its scout
+        s.interval = 1.0;
+        s.scoutSuppression = true;
+        const ScenarioResult r = RunScenario(s);
+        // the mechanism itself, through the adapter: a beacon went out, and a
+        // neighbour's events reached a beaconing source as transit foragers
+        NS_TEST_EXPECT_MSG_GT(r.beacons, 0u, "a source beaconed its path");
+        NS_TEST_EXPECT_MSG_GT(r.transit, 0u, "transit foragers reached a beaconing source");
+        Scenario off = s;
+        off.scoutSuppression = false;
+        const ScenarioResult o = RunScenario(off);
+        NS_TEST_EXPECT_MSG_EQ(o.beacons + o.transit, 0u, "switch off: no beacon, no transit");
+        for (const uint32_t i : s.sources) {
+            NS_TEST_EXPECT_MSG_GT(r.rx.contains(i) ? r.rx.at(i) : 0u, 0u,
+                                  "source " << i << " reaches the sink");
+        }
+        const uint32_t tx = s.packets * static_cast<uint32_t>(s.sources.size());
+        NS_TEST_EXPECT_MSG_GT_OR_EQ(r.rxTotal * 10, tx * 9, "at least 90 % delivered");
     }
 };
 
@@ -789,6 +831,7 @@ public:
         AddTestCase(new FuzzTest, Duration::QUICK);
         AddTestCase(new ChainDeliveryTest, Duration::QUICK);
         AddTestCase(new DanceRemovalChainTest, Duration::QUICK);
+        AddTestCase(new ScoutSuppressionGridTest, Duration::QUICK);
         AddTestCase(new GridDeliveryTest, Duration::QUICK);
         AddTestCase(new EventInScoutTest, Duration::QUICK);
         AddTestCase(new EnergyPortTest, Duration::QUICK);

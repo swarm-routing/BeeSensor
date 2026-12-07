@@ -50,6 +50,11 @@ struct Writer {
         w.u8(m.hops);
         w.u16(m.energy);
     }
+    void operator()(const Beacon& m) const {
+        w.u8(static_cast<std::uint8_t>(Kind::Beacon));
+        w.i32(m.source);
+        w.u16(m.energy);
+    }
 };
 
 }  // namespace
@@ -108,6 +113,13 @@ std::optional<Message> decode(std::span<const std::uint8_t> bytes) {
         h.hops = r.u8();
         h.energy = r.u16();
         m = h;
+        break;
+    }
+    case Kind::Beacon: {
+        Beacon b;
+        b.source = r.i32();
+        b.energy = r.u16();
+        m = b;
         break;
     }
     default:
