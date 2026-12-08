@@ -23,9 +23,12 @@ run-name: ${{ inputs.label || inputs.cell || 'benchmark cell' }}
 #     swarm-core.lock names (a cell's build mode takes a commit): the
 #     `swarm-core / pin` check fails when this line names another, and
 #     org-bot's lock bump moves it too;
-#   - routing-bench (the harness) at a sim-tools commit, bumped by PR: a30b425
-#     carries the WSN convergecast family and --energySource
-#     (swarm-routing/sim-tools#484, swarm-routing/sim-tools#453; golden rule 13).
+#   - routing-bench (the harness) at a sim-tools commit, bumped by PR: 5c2e6b9,
+#     the org's shared routing-bench pin (maintainer decision 2026-12-08,
+#     swarm-routing/.github#1197), carries the WSN convergecast family and
+#     --energySource (swarm-routing/sim-tools#484, swarm-routing/sim-tools#453;
+#     golden rule 13) and the --transport=tcp rate warning
+#     (swarm-routing/sim-tools#486; the family unchanged since a30b425).
 #
 # The safe pattern of the reusable workflow's header (swarm-routing/.github#160):
 # workflow_dispatch only, `contents: read, packages: read`, no secrets passed,
@@ -79,4 +82,4 @@ jobs:
       modules: beesensor=ns3
       dependencies: |
         swarm-core=swarm-routing/swarm-adapter-ns3@8181a491cff4dbde8b0fdd7b11278fc022b0a172
-        routing-bench=swarm-routing/sim-tools@a30b425d0d8b434d53d8cb30a32a81f68febb3d7:ns3/routing-bench
+        routing-bench=swarm-routing/sim-tools@5c2e6b93e85863f29c948f7aff0eeae46e32a251:ns3/routing-bench

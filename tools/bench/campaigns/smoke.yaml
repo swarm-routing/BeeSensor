@@ -11,15 +11,15 @@
 # battery drained at the CC1000's mote-class currents (--energySource=1,
 # swarm-routing/sim-tools#453), so ##ENERGY## carries the lifetime per seed.
 # beesensor alone in the harness, 20 seeds (1-20) in one job. The harness is
-# routing-bench at the sim-tools commit benchmark-cell.yml pins (a30b425, the
-# family's commit, swarm-routing/sim-tools#484).
+# routing-bench at the sim-tools commit benchmark-cell.yml pins (5c2e6b9, the
+# org's shared routing-bench pin: the family of swarm-routing/sim-tools#484
+# plus the --transport=tcp rate warning, swarm-routing/sim-tools#486).
 #
-# Both arms run on ns3-dev `latest-optimized` (ns-3's release profile on the
-# release ns-3 supports), a rolling tag (`rolling_image: true`, ns3-campaign
-# v1.1.4+, swarm-routing/sim-tools#330): the first `dispatch` resolves it to a
-# digest and records it in the campaign's state, every cell runs on that
-# digest, and `verdicts` prints it first, so a PR's verdict lines name the
-# image. An anchor or anything published pins a digest instead.
+# Both arms run on the org's shared ns-3.49 optimized image, pinned by digest
+# (maintainer decision 2026-12-08, swarm-routing/.github#1197; ns3-dev
+# `latest-optimized` on 2026-12-07, the image switch-ab.yaml pins), not on the
+# rolling tag, so every plan of this repository and of the other protocols
+# runs on the same build.
 #
 # For a PR: copy this plan, set `generation` to a new id and `pins` to the
 # PR's base and head commits, then (sim-tools checked out next to this repo):
@@ -47,8 +47,7 @@ workflow: benchmark-cell.yml
 program: routing-compare
 cap: 4
 control: base
-rolling_image: true
-image: ghcr.io/swarm-routing/ns3-dev:latest-optimized
+image: ghcr.io/swarm-routing/ns3-dev@sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b
 pins:
   base: {source_sha: 14fa36cf06aa7b5e11038673fb614d15fc2fb811}
   head: {source_sha: 770b729dca1b9db989cbd5011a4473738176b864}
