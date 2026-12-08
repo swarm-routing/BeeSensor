@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The A/B of BeeSensor's two default-off switches (#126), pre-registered here
+# before any dispatch:
+#   - PathRemovalByDance (core::Config::pathRemovalByDance, #130): [SUF12]
+#     §4.5.2 read as a forager budget (orchestrator decision on #126);
+#   - ScoutSuppression (core::Config::scoutSuppression, #131): mechanism (d),
+#     parallel-scouting suppression with a beacon, wire version 2.
+# [SUF12]: https://doi.org/10.1016/j.ins.2012.02.024
+#
+# One commit, a13a419 (main with both switches, #130 and #131, and the
+# benchmark workflow, #132), four arms that differ only in the two ns-3
+# attributes: default (both off), dance (PathRemovalByDance alone), suppress
+# (ScoutSuppression alone), both. Identical seeds (1-20) in every arm (org
+# rule 6), beesensor alone in the harness, on the WSN convergecast family
+# (golden rule 13; swarm-routing/sim-tools#55), the cells of smoke.yaml's
+# family: wsn-49 (smoke.yaml's cell, 49 nodes in 140 m x 140 m) and wsn-100
+# (100 nodes in 200 m x 200 m, the family's density: preset.toml areaX), both
+# 300 s, a 35 m disk, every node but the sink reporting 512 bit/s to node 0, a
+# 20 J battery at the CC1000's currents (--energySource=1). wsn-100 runs in two
+# seed blocks of 10 (1-10, 11-20) to keep a job inside the cell's step limit;
+# `collect` writes each cell's blocks as one file.
+#
+# The image is pinned by digest, not the rolling tag: ns3-dev 3.49-optimized
+# (= latest-optimized on 2026-12-07), sha256:adf4c856…b79b6b. Dependencies, as
+# .github/workflows/benchmark-cell.yml builds them at a13a419:
+# swarm-core=swarm-routing/swarm-adapter-ns3@8181a491cff4dbde8b0fdd7b11278fc022b0a172,
+# routing-bench=swarm-routing/sim-tools@a30b425d0d8b434d53d8cb30a32a81f68febb3d7.
+# Do not merge a change to that file's dependencies while this campaign is in
+# flight (`collect` rejects cells on another set).
+#
+# The read (pre-registered): for each switch arm (dance, suppress, both) minus
+# default, paired by seed, per cell, the 95 % CI of
+#   - PDR and delivery delay (`ns3-campaign verdicts`: bench_parse --ab
+#     --proto beesensor);
+#   - energy per delivered packet (energy_per_pkt_j) and lifetime ([SUF12]'s
+#     res_mean_j - res_sd_j, lifetime_pct over the 20 J battery), per seed from
+#     `ns3-bench-parse --proto beesensor --get <field> --from energy <file>`,
+#     the paired differences through stats_util.t_ci.
+# A switch's default may move only if PDR does not drop (its CI not below 0)
+# and energy per delivered packet falls or lifetime rises (CI excluding 0 in
+# that direction), in both cells. Meeting it does not move the default: the
+# move is its own PR and a maintainer-reviewed decision, not part of this run.
+# A switch that misses it stays off. This plan sets no default.
+#
+#   P=tools/bench/campaigns/switch-ab.yaml
+#   C="python3 ../sim-tools/python/ns3_tool/campaign.py"   # or `ns3-campaign`
+#   $C plan $P                                      # 12 jobs; dispatches nothing
+#   $C dispatch $P --cap 4                          # re-run until all are dispatched
+#   $C status $P --brief
+#   $C collect $P --out .campaign/switch-ab/cells
+#   $C verdicts $P --dir .campaign/switch-ab/cells  # each switch arm minus default
+generation: switch-ab
+ref: main
+repo: swarm-routing/BeeSensor
+source_sha: a13a419170fa05438731cc0ce2a08b4199a12547
+workflow: benchmark-cell.yml
+program: routing-compare
+image: ghcr.io/swarm-routing/ns3-dev@sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b
+cap: 4
+control: default
+# The arms differ only in their attributes (the switches): same commit, image
+# and seeds; `plan` and `dispatch` refuse the plan if anything else differs.
+isolates: args
+
+arms:
+  default: ""
+  dance: "--ns3::beesensor::RoutingProtocol::PathRemovalByDance=true"
+  suppress: "--ns3::beesensor::RoutingProtocol::ScoutSuppression=true"
+  both: "--ns3::beesensor::RoutingProtocol::PathRemovalByDance=true --ns3::beesensor::RoutingProtocol::ScoutSuppression=true"
+
+cells:
+  wsn-49: {workflow: benchmark-cell.yml, inputs: {harness: routing-compare, args: "--nNodes=49 --areaX=140 --areaY=140 --range=35 --time=300 --pause=300 --flows=49 --cbrBps=512 --sink=0 --energySource=1 --energyJ=20 --voltageV=3.0 --txCurrentA=0.0165 --rxCurrentA=0.0096 --idleCurrentA=0.0096 --diag --firstRun=1 --runs=20 --protocols=beesensor"}}
+  wsn-100: {workflow: benchmark-cell.yml, blocks: [1, 11], inputs: {harness: routing-compare, args: "--nNodes=100 --areaX=200 --areaY=200 --range=35 --time=300 --pause=300 --flows=100 --cbrBps=512 --sink=0 --energySource=1 --energyJ=20 --voltageV=3.0 --txCurrentA=0.0165 --rxCurrentA=0.0096 --idleCurrentA=0.0096 --diag --runs=10 --protocols=beesensor"}}
+
+jobs:
+  - {arms: [default, dance, suppress, both], cells: "*"}
