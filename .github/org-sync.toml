@@ -26,8 +26,9 @@ topics = ["beesensor", "bee-colony", "swarm-intelligence", "wireless-sensor-netw
 ruleset = "protocol"
 # Only checks that run on every PR (pull_request and merge_group). core/'s checks (core.yml,
 # swarm-core-pin.yml) are in since #42; ns3.yml's (#91, #99), as BeeAdHoc requires them, once
-# green on main: the debug and sanitized legs and clang-format.
-required_checks = ["check / org-sync", "headers / licence", "title / title", "core", "ci / ns-latest debug", "ci / ns-latest sanitized", "ci / format", "swarm-core / pin", "review / coderabbit"]
+# green on main: the debug and sanitized legs and clang-format. ns3-image-pin.yml's
+# (swarm-routing/.github#1207; maintainer decision 2026-12-09, swarm-routing/.github#1208).
+required_checks = ["check / org-sync", "headers / licence", "title / title", "core", "ci / ns-latest debug", "ci / ns-latest sanitized", "ci / format", "swarm-core / pin", "ns3-image / pin", "review / coderabbit"]
 # Run on main but gate nothing, as in ARA and BeeAdHoc, which require none of them
 # (swarm-routing/.github#774): reports (Scorecard, CodeQL, Sonar), doxygen (pull_request and
 # push only, no merge_group, so requiring it would stall the queue), the main-only
