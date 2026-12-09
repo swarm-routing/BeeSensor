@@ -9,6 +9,7 @@ Licensed per directory, as AntHocNet
 |------|---------|
 | `core/` | `MIT OR GPL-2.0-only` |
 | `ns3/` (the `beesensor` ns-3 contrib module) | `GPL-2.0-only` |
+| `results/` (committed benchmark cells, data) | `GPL-2.0-only` |
 | everything else (docs, data) | `GPL-2.0-only` |
 
 <!-- org-sync:begin licence-texts -->

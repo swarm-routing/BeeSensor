@@ -1,0 +1,1 @@
+Cost samples for swarm-routing/.github's `ns3-image check` (swarm-routing/.github#1208): one single-arm `wsn-49` cell of BeeSensor at main 8d711d4 (run 48299091581, plan `tools/bench/campaigns/smoke.yaml` cut to arm `seed`), kept for its `##PERF##` wall times; not a benchmark result.

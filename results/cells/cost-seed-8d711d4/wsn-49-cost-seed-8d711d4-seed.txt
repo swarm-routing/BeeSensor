@@ -1,0 +1,195 @@
+# cost-seed-8d711d4 campaign wsn-49-cost-seed-8d711d4-seed: 1 run(s): 48299091581 (seed/wsn-49); ref main; source_sha 8d711d4342e141c27746b4b19b29fe2402ab21ca
+##CONFIG## scenario= nNodes=49 time=300 runs=20 firstRun=1 areaX=140 areaY=140 speed=5 pause=300 range=35 propagation=range mobility=rwp transport=udp flows=49 cbrBps=512 offTime=0 rateManager=constant2 protocols=beesensor isolateArms=1 energySource=1 energyJ=20 voltageV=3 txCurrentA=0.0165 rxCurrentA=0.0096 idleCurrentA=0.0096
+##DROPID## 1 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.1457 hopsN=14186 hopsDup=0
+# diag beesensor seed=1 pdr=99.99 firstDeliveryS=1.07 ctrlTx=91030
+##RUN## 1 beesensor 100.0 4.6 12.5 34.80 6.42 1.75 3.5 6.5 5.4929
+##AIR## 1 beesensor 86.219 473.728 340.536 6.1257
+##ENERGY## 1 beesensor 424.374 0.029915 5.8428e-05 0.046 11.339
+##GOODPUT## 1 beesensor 24.211
+##PERF## - beesensor 1 28.014 28.019 27572091 38168
+##DROPID## 2 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.3539 hopsN=14184 hopsDup=0
+# diag beesensor seed=2 pdr=99.89 firstDeliveryS=1.30 ctrlTx=97508
+##RUN## 2 beesensor 99.9 6.0 16.5 34.80 6.87 2.10 4.5 7.5 5.8717
+##AIR## 2 beesensor 92.586 483.154 345.229 6.2651
+##ENERGY## 2 beesensor 424.430 0.029923 5.8444e-05 0.075 11.338
+##GOODPUT## 2 beesensor 24.207
+##PERF## - beesensor 2 29.707 29.710 28606957 39576
+##DROPID## 3 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=4.5203 hopsN=14200 hopsDup=0
+# diag beesensor seed=3 pdr=99.91 firstDeliveryS=1.09 ctrlTx=130514
+##RUN## 3 beesensor 99.9 6.8 23.5 34.84 9.19 1.86 5.5 10.5 7.8312
+##AIR## 3 beesensor 121.526 524.485 385.296 7.0157
+##ENERGY## 3 beesensor 425.155 0.029940 5.8477e-05 0.057 11.323
+##GOODPUT## 3 beesensor 24.235
+##PERF## - beesensor 3 35.927 35.931 34279994 42008
+##DROPID## 4 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.1758 hopsN=14194 hopsDup=0
+# diag beesensor seed=4 pdr=99.98 firstDeliveryS=1.06 ctrlTx=92072
+##RUN## 4 beesensor 100.0 5.1 14.5 34.82 6.49 2.43 3.5 7.5 5.5473
+##AIR## 4 beesensor 87.785 406.926 297.927 5.3921
+##ENERGY## 4 beesensor 424.398 0.029900 5.8398e-05 0.042 11.339
+##GOODPUT## 4 beesensor 24.224
+##PERF## - beesensor 4 26.721 26.723 25550474 44056
+##DROPID## 5 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.9519 hopsN=14197 hopsDup=0
+# diag beesensor seed=5 pdr=99.92 firstDeliveryS=1.18 ctrlTx=114310
+##RUN## 5 beesensor 99.9 6.8 13.5 34.83 8.05 3.06 4.5 8.5 6.8713
+##AIR## 5 beesensor 107.090 516.646 373.551 6.7843
+##ENERGY## 5 beesensor 424.803 0.029922 5.8441e-05 0.051 11.331
+##GOODPUT## 5 beesensor 24.230
+##PERF## - beesensor 5 34.030 34.032 31812068 46104
+##DROPID## 6 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=2.6511 hopsN=14202 hopsDup=0
+# diag beesensor seed=6 pdr=99.94 firstDeliveryS=1.21 ctrlTx=77393
+##RUN## 6 beesensor 99.9 4.8 10.5 34.84 5.45 3.20 2.5 4.5 4.6767
+##AIR## 6 beesensor 72.888 412.600 303.066 5.3643
+##ENERGY## 6 beesensor 423.974 0.029853 5.8307e-05 0.041 11.347
+##GOODPUT## 6 beesensor 24.238
+##PERF## - beesensor 6 25.516 25.518 24154003 47640
+##DROPID## 7 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.8081 hopsN=14224 hopsDup=0
+# diag beesensor seed=7 pdr=99.94 firstDeliveryS=1.05 ctrlTx=110125
+##RUN## 7 beesensor 99.9 5.5 11.5 34.90 7.74 1.72 4.5 7.5 6.5990
+##AIR## 7 beesensor 101.745 400.061 291.401 5.3960
+##ENERGY## 7 beesensor 424.645 0.029854 5.8309e-05 0.050 11.334
+##GOODPUT## 7 beesensor 24.276
+##PERF## - beesensor 7 28.435 28.437 27235099 48792
+##DROPID## 8 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=5.1285 hopsN=14168 hopsDup=0
+# diag beesensor seed=8 pdr=99.73 firstDeliveryS=1.07 ctrlTx=148769
+##RUN## 8 beesensor 99.7 12.3 17.5 34.76 10.50 3.67 5.5 10.5 8.9225
+##AIR## 8 beesensor 138.173 480.667 337.457 6.5054
+##ENERGY## 8 beesensor 425.487 0.030032 5.8655e-05 0.069 11.317
+##GOODPUT## 8 beesensor 24.180
+##PERF## - beesensor 8 35.569 35.571 33690250 51480
+##DROPID## 9 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.3714 hopsN=14218 hopsDup=0
+# diag beesensor seed=9 pdr=99.95 firstDeliveryS=1.04 ctrlTx=97571
+##RUN## 9 beesensor 100.0 4.4 13.5 34.88 6.86 1.16 2.5 7.5 5.8554
+##AIR## 9 beesensor 91.996 377.848 271.490 5.0431
+##ENERGY## 9 beesensor 424.456 0.029853 5.8307e-05 0.050 11.338
+##GOODPUT## 9 beesensor 24.265
+##PERF## - beesensor 9 26.368 26.369 24868094 52504
+##DROPID## 10 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=4.6159 hopsN=14177 hopsDup=0
+# diag beesensor seed=10 pdr=99.89 firstDeliveryS=1.12 ctrlTx=133204
+##RUN## 10 beesensor 99.9 8.0 17.5 34.78 9.40 2.46 5.5 10.5 8.0033
+##AIR## 10 beesensor 125.401 575.972 413.382 7.5834
+##ENERGY## 10 beesensor 425.202 0.029992 5.8579e-05 0.063 11.322
+##GOODPUT## 10 beesensor 24.195
+##PERF## - beesensor 10 38.223 38.225 36068139 55192
+##DROPID## 11 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=4.8615 hopsN=14194 hopsDup=0
+# diag beesensor seed=11 pdr=99.87 firstDeliveryS=1.10 ctrlTx=140023
+##RUN## 11 beesensor 99.9 9.0 22.5 34.82 9.86 2.32 5.5 11.5 8.3903
+##AIR## 11 beesensor 131.648 512.047 374.774 6.9284
+##ENERGY## 11 beesensor 425.216 0.029957 5.8511e-05 0.053 11.322
+##GOODPUT## 11 beesensor 24.224
+##PERF## - beesensor 11 37.952 37.955 34792194 57624
+##DROPID## 12 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.8692 hopsN=14195 hopsDup=0
+# diag beesensor seed=12 pdr=99.94 firstDeliveryS=1.22 ctrlTx=111945
+##RUN## 12 beesensor 99.9 5.6 13.5 34.83 7.89 1.78 4.5 8.5 6.7247
+##AIR## 12 beesensor 102.668 493.874 367.929 6.5610
+##ENERGY## 12 beesensor 424.766 0.029924 5.8445e-05 0.038 11.331
+##GOODPUT## 12 beesensor 24.226
+##PERF## - beesensor 12 33.415 33.417 31430195 59672
+##DROPID## 13 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=5.4311 hopsN=14113 hopsDup=0
+# diag beesensor seed=13 pdr=99.46 firstDeliveryS=1.24 ctrlTx=158105
+##RUN## 13 beesensor 99.5 17.5 21.5 34.62 11.21 6.95 7.5 12.5 9.4779
+##AIR## 13 beesensor 150.625 667.505 478.984 8.8239
+##ENERGY## 13 beesensor 425.710 0.030171 5.8915e-05 0.084 11.312
+##GOODPUT## 13 beesensor 24.086
+##PERF## - beesensor 13 43.799 43.802 42175710 62488
+##DROPID## 14 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.3116 hopsN=14209 hopsDup=0
+# diag beesensor seed=14 pdr=99.94 firstDeliveryS=1.05 ctrlTx=96104
+##RUN## 14 beesensor 99.9 5.5 10.5 34.86 6.76 2.41 3.5 6.5 5.7713
+##AIR## 14 beesensor 89.854 494.210 365.092 6.4568
+##ENERGY## 14 beesensor 424.408 0.029869 5.8338e-05 0.044 11.339
+##GOODPUT## 14 beesensor 24.250
+##PERF## - beesensor 14 30.801 30.803 29582299 63640
+##DROPID## 15 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.6802 hopsN=14194 hopsDup=0
+# diag beesensor seed=15 pdr=99.89 firstDeliveryS=1.06 ctrlTx=107017
+##RUN## 15 beesensor 99.9 5.5 17.5 34.82 7.54 2.14 4.5 7.5 6.4414
+##AIR## 15 beesensor 100.344 510.899 370.745 6.6802
+##ENERGY## 15 beesensor 424.595 0.029914 5.8425e-05 0.056 11.335
+##GOODPUT## 15 beesensor 24.224
+##PERF## - beesensor 15 33.035 33.039 30940100 65048
+##DROPID## 16 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=4.3448 hopsN=14168 hopsDup=0
+# diag beesensor seed=16 pdr=99.82 firstDeliveryS=1.12 ctrlTx=125565
+##RUN## 16 beesensor 99.8 7.4 15.5 34.76 8.86 2.58 4.5 9.5 7.5495
+##AIR## 16 beesensor 116.076 467.402 336.523 6.2585
+##ENERGY## 16 beesensor 424.982 0.029996 5.8586e-05 0.053 11.327
+##GOODPUT## 16 beesensor 24.180
+##PERF## - beesensor 16 33.759 33.762 31237545 67096
+##DROPID## 17 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=4.0467 hopsN=14189 hopsDup=0
+# diag beesensor seed=17 pdr=99.84 firstDeliveryS=1.17 ctrlTx=117607
+##RUN## 17 beesensor 99.8 8.3 15.5 34.81 8.29 3.12 4.5 8.5 7.0559
+##AIR## 17 beesensor 110.581 513.149 369.528 6.7569
+##ENERGY## 17 beesensor 424.839 0.029941 5.8479e-05 0.066 11.330
+##GOODPUT## 17 beesensor 24.216
+##PERF## - beesensor 17 34.123 34.127 32130582 68888
+##DROPID## 18 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=3.9752 hopsN=14215 hopsDup=0
+# diag beesensor seed=18 pdr=99.89 firstDeliveryS=1.06 ctrlTx=115145
+##RUN## 18 beesensor 99.9 6.7 17.5 34.87 8.10 2.32 4.5 8.5 6.9056
+##AIR## 18 beesensor 108.998 521.292 378.970 6.8657
+##ENERGY## 18 beesensor 424.815 0.029885 5.8369e-05 0.054 11.330
+##GOODPUT## 18 beesensor 24.260
+##PERF## - beesensor 18 34.455 34.459 32246635 70808
+##DROPID## 19 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=2.9319 hopsN=14206 hopsDup=0
+# diag beesensor seed=19 pdr=99.98 firstDeliveryS=1.07 ctrlTx=85114
+##RUN## 19 beesensor 100.0 4.1 12.5 34.85 5.99 1.55 2.5 6.5 5.1275
+##AIR## 19 beesensor 80.400 403.803 301.639 5.3459
+##ENERGY## 19 beesensor 424.167 0.029858 5.8317e-05 0.039 11.344
+##GOODPUT## 19 beesensor 24.245
+##PERF## - beesensor 19 27.327 27.329 24980438 72728
+##DROPID## 20 beesensor hopTx=0 hopRx=0 ackedHops=0 macDrops=0 reinjected=0 macTerminal=0 macLost=0 queue=0 hopLoss=0 overlap=0 unackedRx=0 hopsMean=2.7845 hopsN=12706 hopsDup=0
+# diag beesensor seed=20 pdr=89.54 firstDeliveryS=1.33 ctrlTx=77374
+##RUN## 20 beesensor 89.5 4.4 12.5 31.17 6.09 2.41 2.5 inf 5.0484
+##AIR## 20 beesensor 71.883 390.395 290.205 5.1189
+##ENERGY## 20 beesensor 424.088 0.033377 6.5189e-05 0.033 11.345
+##GOODPUT## 20 beesensor 21.685
+##PERF## - beesensor 20 24.496 24.497 23207387 74136
+##MATCH## 1 beesensor 14186 14186 12.5 12.5
+##MATCH## 2 beesensor 14184 14184 16.5 16.5
+##MATCH## 3 beesensor 14200 14200 23.5 23.5
+##MATCH## 4 beesensor 14194 14194 14.5 14.5
+##MATCH## 5 beesensor 14197 14197 13.5 13.5
+##MATCH## 6 beesensor 14202 14202 10.5 10.5
+##MATCH## 7 beesensor 14224 14224 11.5 11.5
+##MATCH## 8 beesensor 14168 14168 17.5 17.5
+##MATCH## 9 beesensor 14218 14218 13.5 13.5
+##MATCH## 10 beesensor 14177 14177 17.5 17.5
+##MATCH## 11 beesensor 14194 14194 22.5 22.5
+##MATCH## 12 beesensor 14195 14195 13.5 13.5
+##MATCH## 13 beesensor 14110 14110 21.5 21.5
+##MATCH## 14 beesensor 14209 14209 10.5 10.5
+##MATCH## 15 beesensor 14194 14194 17.5 17.5
+##MATCH## 16 beesensor 14168 14168 15.5 15.5
+##MATCH## 17 beesensor 14189 14189 15.5 15.5
+##MATCH## 18 beesensor 14215 14215 17.5 17.5
+##MATCH## 19 beesensor 14206 14206 12.5 12.5
+##MATCH## 20 beesensor 12706 12706 12.5 12.5
+##COMMON## 1 beesensor 14186 14186 12.2 4.6 na 3.146 na
+##COMMON## 2 beesensor 14184 14184 16.6 6.0 na 3.354 na
+##COMMON## 3 beesensor 14200 14200 23.6 6.8 na 4.520 na
+##COMMON## 4 beesensor 14194 14194 14.7 5.1 na 3.176 na
+##COMMON## 5 beesensor 14197 14197 14.0 6.8 na 3.952 na
+##COMMON## 6 beesensor 14202 14202 10.5 4.8 na 2.651 na
+##COMMON## 7 beesensor 14224 14224 11.3 5.5 na 3.808 na
+##COMMON## 8 beesensor 14168 14168 17.6 12.3 na 5.128 na
+##COMMON## 9 beesensor 14218 14218 13.8 4.4 na 3.371 na
+##COMMON## 10 beesensor 14177 14177 17.4 8.0 na 4.616 na
+##COMMON## 11 beesensor 14194 14194 22.3 9.0 na 4.861 na
+##COMMON## 12 beesensor 14195 14195 13.4 5.6 na 3.869 na
+##COMMON## 13 beesensor 14113 14113 22.3 21.8 na 5.431 na
+##COMMON## 14 beesensor 14209 14209 10.5 5.5 na 3.312 na
+##COMMON## 15 beesensor 14194 14194 17.6 5.5 na 3.680 na
+##COMMON## 16 beesensor 14168 14168 15.7 7.4 na 4.345 na
+##COMMON## 17 beesensor 14189 14189 15.1 8.3 na 4.047 na
+##COMMON## 18 beesensor 14215 14215 17.3 6.7 na 3.975 na
+##COMMON## 19 beesensor 14206 14206 12.1 4.1 na 2.932 na
+##COMMON## 20 beesensor 12706 12706 12.2 4.4 na 2.785 na
+AntHocNet protocol comparison (mean of 20 run(s))
+  nodes=49 time=300.000s area=140.000x140.000m maxSpeed=5.000m/s pause=300.000s flows=49 sink=0
+
+protocol        PDR%  delay(ms)  delay99(ms) thrput(kbps)     NRL  jitter(ms)  dOff50(ms)  dOff90(ms)    nrlBytes   energy(J)       J/pkt        hops        jain   jitterEq51
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+beesensor       99.4        6.9         15.5        34.63    7.88        2.55         4.3         inf       6.708       424.7      0.0301        3.85      0.9948         3.41
+# paths beesensor divUsed=0.000 divMax=0.0 entropyBits=0.000 windowS=10.0 hopsMean=3.85 hopsMax=8.6
+# energy beesensor initJ=20.0 resMinJ=11.1 resMeanJ=11.3 resSdJ=0.053 firstDeathS=-1.0
+# drops beesensor pdr=99.37 route=0.47 queue=0.00 mac=0.00 chan=0.00 ttl=0.00 sum=99.83 other=0.00 [route: setup=- reconv=- repair=-]
+# stddev beesensor pdr=2.32 delay=3.2 delay99=3.8 nrl=1.577 nrl_bytes=1.334
+# reorder beesensor ratio=0.0001 ratioWorstFlow=0.0035 extentMean=0.99 extentMax=1.30 bufMax=1.05
+##ARGS## routing-compare --nNodes=49 --areaX=140 --areaY=140 --range=35 --time=300 --pause=300 --flows=49 --cbrBps=512 --sink=0 --energySource=1 --energyJ=20 --voltageV=3.0 --txCurrentA=0.0165 --rxCurrentA=0.0096 --idleCurrentA=0.0096 --diag --firstRun=1 --runs=20 --protocols=beesensor
+##PROV## commit=8d711d4342e141c27746b4b19b29fe2402ab21ca ref=main run_id=48299091581 attempt=1 image=ghcr.io/swarm-routing/ns3-dev@sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b profile=release harness=routing-compare base=ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5@sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b base_tag=ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5 build_profile=optimized modules=swarm-core@8181a491cff4dbde8b0fdd7b11278fc022b0a172,routing-bench@5c2e6b93e85863f29c948f7aff0eeae46e32a251,beesensor@8d711d4342e141c27746b4b19b29fe2402ab21ca key=7ac3a0d153e92ce4cf2439da817d43627ea344d4efbce16551aa37600733e116
