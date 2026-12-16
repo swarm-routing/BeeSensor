@@ -46,7 +46,7 @@ commit of the release `ns3.yml` names (built on the swarm-core release
 carrying the WSN convergecast family, swarm-routing/sim-tools#484) on the
 ns3-dev image given by digest, and runs `routing-compare`. Both are the org's
 shared pins (maintainer decision 2026-12-08, swarm-routing/.github#1197):
-routing-bench at sim-tools `5c2e6b9`, and every plan's `image` the ns-3.49
+routing-bench at sim-tools `c0b3238`, and every plan's `image` the ns-3.49
 optimized build `ghcr.io/swarm-routing/ns3-dev@sha256:adf4c856…b79b6b`, by
 digest, never a rolling tag. Campaign plans live
 in `tools/bench/campaigns/` and run through `ns3-campaign`
