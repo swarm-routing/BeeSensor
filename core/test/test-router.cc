@@ -201,6 +201,33 @@ void TestIdlePathExpires(Checker& c) {
     c.expect(net.at(0).paths().empty(), "no forager for the forager TTL: the path expires");
 }
 
+void TestForgottenPathsAreReported(Checker& c) {
+    struct Routes : swarm::core::IRouterObserver {
+        std::vector<std::pair<NodeAddress, NodeAddress>> held;  // (sink, next hop)
+        int removals = 0;
+        void onRouteChanged(NodeAddress dest, NodeAddress nextHop, bool added) override {
+            const std::pair route{dest, nextHop};
+            if (added) {
+                held.push_back(route);
+            } else {
+                ++removals;
+                std::erase(held, route);
+            }
+        }
+    } routes;
+    Solo s;
+    s.router.setObserver(&routes);
+    s.router.onEvent();
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 9000}, 1);
+    s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 9000}, 2);
+    c.expect(s.router.paths().size() == 2 && routes.held.size() == 2, "two paths, both reported");
+    s.router.forgetPaths();
+    c.expect(s.router.paths().empty(), "no path is left");
+    c.expect(routes.removals == 2 && routes.held.empty(), "each is reported removed, once");
+    s.router.forgetPaths();
+    c.expect(routes.removals == 2, "nothing is reported twice");
+}
+
 void TestDisjointPathsOnDiamond(Checker& c) {
     // 0 - {1, 2} - 3, sink 3: two node-disjoint paths
     Net net(4, {{0, 1}, {0, 2}, {1, 3}, {2, 3}}, {3});

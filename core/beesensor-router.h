@@ -140,6 +140,9 @@ public:
     bool isSink() const { return isSink_; }
     /// The source's live paths, after expiring the stale ones.
     const std::vector<Path>& paths();
+    /// Forgets every path and reports each as removed: the host calls it when
+    /// the node goes down, before it drops the router.
+    void forgetPaths();
     std::size_t forwardingEntries() const { return forwarding_.size(); }
     std::size_t scoutCacheEntries() const { return scoutCache_.size(); }
     std::size_t queuedEvents() const { return queuedEvents_; }

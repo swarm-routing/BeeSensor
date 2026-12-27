@@ -305,6 +305,9 @@ struct ScenarioResult {
     uint32_t relayDatagrams = 0;             ///< IPv4 datagrams node 1 sent, whole or fragment
     uint32_t beacons = 0;                    ///< Beacons sent, every node (ControlTx)
     uint32_t transit = 0;                    ///< transit foragers taken, every node
+    std::vector<int32_t> routeBalance;       ///< RouteChanged added - removed, per node
+    uint32_t pathsAtDown = 0;                ///< downNode's paths as it goes down
+    uint32_t removedAtDown = 0;              ///< the removals it then reports
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -419,6 +422,10 @@ ScenarioResult RunScenario(const Scenario& s) {
     if (s.downNode >= 0) {
         Ptr<RoutingProtocol> down =
             n.Get(static_cast<uint32_t>(s.downNode))->GetObject<RoutingProtocol>();
+        Simulator::Schedule(Seconds(s.downAt), [&r, down] {
+            r.pathsAtDown = down->Paths();
+            r.removedAtDown = 0;  // what Paths() expired is not the node going down
+        });
         Simulator::Schedule(Seconds(s.downAt),
                             s.shutdown ? &RoutingProtocol::Shutdown : &RoutingProtocol::Crash,
                             down);
@@ -449,6 +456,18 @@ ScenarioResult RunScenario(const Scenario& s) {
             Callback<void, uint8_t, bool, uint32_t>([&r](uint8_t kind, bool, uint32_t) {
                 if (kind == static_cast<uint8_t>(core::Kind::Beacon)) ++r.beacons;
             }));
+    }
+    r.routeBalance.resize(n.GetN());
+    for (uint32_t i = 0; i < n.GetN(); ++i) {
+        n.Get(i)->GetObject<RoutingProtocol>()->TraceConnectWithoutContext(
+            "RouteChanged", Callback<void, Ipv4Address, Ipv4Address, bool>(
+                                [&r, &s, i](Ipv4Address, Ipv4Address, bool added) {
+                                    r.routeBalance[i] += added ? 1 : -1;
+                                    if (!added && static_cast<int32_t>(i) == s.downNode &&
+                                        Simulator::Now() == Seconds(s.downAt)) {
+                                        ++r.removedAtDown;
+                                    }
+                                }));
     }
     r.txAt.resize(n.GetN());
     for (uint32_t i = 0; i < n.GetN(); ++i) {
@@ -722,6 +741,33 @@ private:
     }
 };
 
+class DownSourceTest : public TestCase {
+public:
+    DownSourceTest() : TestCase("adapter: a node going down reports its paths removed") {}
+
+private:
+    void DoRun() override {
+        for (const bool shutdown : {false, true}) {
+            Scenario s;
+            s.positions = Line(3, 80.0);
+            s.sources = {2};
+            s.packets = 40;
+            s.interval = 0.25;  // events from 1.2 s to 10.95 s
+            s.time = 14.0;
+            s.downNode = 2;  // the source, which holds the path
+            s.downAt = 4.0;
+            s.shutdown = shutdown;
+            const ScenarioResult r = RunScenario(s);
+            const std::string how = shutdown ? "shutdown" : "crash";
+            NS_TEST_EXPECT_MSG_GT(r.pathsAtDown, 0u, how << ": it held a path");
+            NS_TEST_EXPECT_MSG_EQ(r.removedAtDown, r.pathsAtDown,
+                                  how << ": each path is reported removed, once");
+            NS_TEST_EXPECT_MSG_EQ(r.routeBalance[2], static_cast<int32_t>(r.paths[2]),
+                                  how << ": added - removed is what it holds at the end");
+        }
+    }
+};
+
 class RetryStopsTest : public TestCase {
 public:
     RetryStopsTest()
@@ -838,6 +884,7 @@ public:
         AddTestCase(new EnergyReaderTest, Duration::QUICK);
         AddTestCase(new SinkRestartTest, Duration::QUICK);
         AddTestCase(new DownRelayTest, Duration::QUICK);
+        AddTestCase(new DownSourceTest, Duration::QUICK);
         AddTestCase(new RetryStopsTest, Duration::QUICK);
         AddTestCase(new MixedMtuTest, Duration::QUICK);
         AddTestCase(new OversizeEventTest, Duration::QUICK);
