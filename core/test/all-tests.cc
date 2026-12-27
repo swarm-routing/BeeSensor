@@ -10,7 +10,7 @@ namespace beesensor::core::test {
 
 namespace {
 
-constexpr std::array<NamedTest, 36> kTests{{
+constexpr std::array<NamedTest, 37> kTests{{
     {"skeleton: version() is the package's", TestVersionIsThePackages},
     {"skeleton: swarm-core's energy port is reachable", TestSwarmCoreReachable},
     {"wire: roundtrip, sizes, little-endian", TestWireRoundtrip},
@@ -28,6 +28,7 @@ constexpr std::array<NamedTest, 36> kTests{{
     {"packer: events waiting for discovery are released", TestEventsQueuedDuringDiscoveryReleased},
     {"maintenance: unreturned foragers past FORG remove the path", TestPathLostWithoutSwarm},
     {"maintenance: an idle path expires after the forager TTL", TestIdlePathExpires},
+    {"maintenance: every forgotten path is reported as removed", TestForgottenPathsAreReported},
     {"diamond: two node-disjoint paths", TestDisjointPathsOnDiamond},
     {"choice: stochastic, split by dance number", TestStochasticChoiceByReward},
     {"choice: dance number (eq. 2), next hop by eq. 3", TestChoiceByDanceNumber},

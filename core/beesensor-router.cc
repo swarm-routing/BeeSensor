@@ -86,6 +86,15 @@ void Router::expirePaths() {
     if (erased > 0) windowStale_ = true;
 }
 
+void Router::forgetPaths() {
+    std::vector<Path> gone;
+    gone.swap(paths_);  // first: an observer that reads paths() finds none
+    windowStale_ = true;
+    if (!observer_) return;
+    for (const Path& p : gone)
+        observer_->onRouteChanged(p.sink, p.nextHop, false);
+}
+
 void Router::expire() {
     expirePaths();
     const Time t = now();

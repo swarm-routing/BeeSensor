@@ -130,6 +130,7 @@ void RoutingProtocol::DoNodeStart() {
 void RoutingProtocol::DropRouter() {
     // The base cancels every pending timer and flushes the deferred queue
     // right after this hook (GoDown), so nothing calls into the router again.
+    if (m_router) m_router->forgetPaths();  // the observer sees them removed
     m_router.reset();
     m_deferred.clear();
 }
