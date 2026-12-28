@@ -89,9 +89,12 @@ sequenceDiagram
 
 - The diagram shows the default. With `scoutSuppression` a node without a path
   first looks for a neighbour that has announced one with a beacon and sends
-  the event to it; while a neighbour is still searching, the event waits. A
-  beacon that arrives then releases it, though the node itself has no path.
-  Only without either does the node broadcast a scout.
+  the event to it. If a neighbour has just sent a scout of its own and this
+  node has no search running, the event waits for a beacon, up to
+  `suppressionWait` after the last such scout; a beacon that arrives in that
+  time releases it, though the node itself has no path. In every other case
+  the node broadcasts a scout, unless its own last one is less than
+  `scoutTimeout` old: then the event waits for that search.
 - The event that starts a search travels inside the scout, and the first
   copy to reach the sink delivers it.
 - Held events wait in the base class's queue, which can drop them for their

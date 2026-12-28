@@ -67,7 +67,7 @@ Fields of `beesensor::core::Config`, declared in
 
 | Name | Type | Default | Unit | Range | Source | Set by |
 |---|---|---|---|---|---|---|
-| `danceBeta` | `double` | `1.0` | none | any; below 1, a weaker path can score higher | implementation choice: 1, a full battery, makes a path's score proportional to its least remaining energy, before it is rounded up and capped at 65535 (§4.2.2, eq. 2, β) | rebuild |
+| `danceBeta` | `double` | `1.0` | none | any; below 1, a weaker path can score higher | implementation choice: 1, a full battery, makes a path's score proportional to its least remaining energy for a given number of waiting events, before it is rounded up and capped at 65535 (§4.2.2, eq. 2, β) | rebuild |
 | `danceGamma` | `double` | `0.1` | none | above 0; otherwise every path scores 0 | implementation choice: a full path scores 10 with nothing waiting (§4.2.2, eq. 2, γ) | rebuild |
 | `foragerWindow` | `uint32_t` | `10` | events | 1 or more; 0 counts as 1 | implementation choice: a path with a tenth of the total score still gets one event in every window (§4.3, M) | rebuild |
 | `maxPaths` | `size_t` | `4` | paths | 1 or more; 0 counts as 1 | implementation choice: the paper gives no number | rebuild |

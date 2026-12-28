@@ -106,6 +106,11 @@ protected:
 private:
     void CreateRouter();
     void DropRouter();
+    /// Whether `router`, taken before a call that reports or drops, is still
+    /// the node's: a trace sink may have taken the node down in it, and then
+    /// nothing the call decided is carried out (the pointer is not reused, as
+    /// DropRouter keeps the router until the event is over).
+    bool Current(const core::Router* router) const { return m_router.get() == router; }
     /// The largest event that still fits one frame on every interface, in a
     /// forward scout (the larger of the two wrappings).
     uint32_t MaxEventSize() const;
@@ -173,6 +178,9 @@ private:
     /// The stack's local delivery (Ipv4L3Protocol::LocalDeliver, which is not
     /// public), as RouteInput last received it.
     LocalDeliverCallback m_lcb;
+    /// The router of this life (null while down), with its own timers: what it
+    /// still schedules after it was dropped goes when it does.
+    std::unique_ptr<SwarmTimerScheduler> m_routerTimers;
     std::unique_ptr<core::Router> m_router;
     /// Destinations with events in the deferred queue: at most one per
     /// address the node's applications send to (golden rule 7: the queue's

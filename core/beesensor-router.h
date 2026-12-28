@@ -107,7 +107,9 @@ public:
 
     void setControlSink(ControlSink sink) { controlSink_ = std::move(sink); }
     void setRouteReady(RouteReady ready) { routeReady_ = std::move(ready); }
-    /// An optional observer (not owned); nullptr removes it.
+    /// An optional observer (not owned); nullptr removes it. It must not call
+    /// this router from a report, not even to read; the router tolerates it: a
+    /// path it names is already added or removed.
     void setObserver(swarm::core::IRouterObserver* observer) { observer_ = observer; }
 
     /// The packer: one event generated at this node.
@@ -199,6 +201,9 @@ private:
     std::uint16_t ownEnergy() const;
     void expire();
     void expirePaths();
+    /// Removes the paths `gone` is true for, then reports them.
+    template <typename Predicate> void removePaths(Predicate gone);
+    void reportRemoved();
     void addPath(const Path& p);
     Path* choosePath();
     /// Splits a new window of M foragers across the paths by rho ([SUF12] §4.3).
@@ -245,6 +250,8 @@ private:
 
     // source
     std::vector<Path> paths_;  ///< at most config_.maxPaths
+    /// (sink, next hop) of paths removed and not yet reported; empty between calls.
+    std::deque<std::pair<NodeAddress, NodeAddress>> removed_;
     /// The window's split is out of date: a path came or went, or a swarm
     /// returned ([SUF12] §4.3); the next forager starts a new window.
     bool windowStale_ = true;

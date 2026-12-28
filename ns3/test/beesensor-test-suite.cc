@@ -284,6 +284,11 @@ struct Scenario {
     double downAt = 0;
     double downFor = 1.0;
     bool shutdown = false;  ///< down by Shutdown(), else by Crash()
+    /// Set: downNode goes down from inside this trace source's sink instead,
+    /// at its report number downReport, and is up again downFor later (0: from
+    /// the same sink).
+    std::string downOn;
+    uint32_t downReport = 1;
     uint32_t relayMtu = 0;  ///< > 0: node 1's device MTU
     uint32_t lateSize = 0;  ///< > 0: each source also sends lateSize-byte events from lateAt
     double lateAt = 0;
@@ -308,6 +313,9 @@ struct ScenarioResult {
     std::vector<int32_t> routeBalance;       ///< RouteChanged added - removed, per node
     uint32_t pathsAtDown = 0;                ///< downNode's paths as it goes down
     uint32_t removedAtDown = 0;              ///< the removals it then reports
+    double wentDownAt = -1;                  ///< when downOn took it down (s)
+    uint32_t txAfterDown = 0;                ///< UDP packets it then sent at that instant
+    uint32_t rxAfterDown = 0;                ///< and packets its applications got
 };
 
 /// Nodes on a line, `spacing` apart.
@@ -419,7 +427,64 @@ ScenarioResult RunScenario(const Scenario& s) {
         }
     }
 
-    if (s.downNode >= 0) {
+    std::function<void()> report;  // downOn's sink
+    if (!s.downOn.empty()) {
+        Ptr<RoutingProtocol> down =
+            n.Get(static_cast<uint32_t>(s.downNode))->GetObject<RoutingProtocol>();
+        report = [&r, &s, p = PeekPointer(down), seen = 0u]() mutable {
+            if (++seen != s.downReport) return;
+            r.wentDownAt = Simulator::Now().GetSeconds();
+            r.txAfterDown = 0;
+            r.rxAfterDown = 0;
+            s.shutdown ? p->Shutdown() : p->Crash();
+            if (s.downFor > 0) {
+                Simulator::Schedule(Seconds(s.downFor), &RoutingProtocol::Start, p);
+            } else {
+                p->Start();
+            }
+        };
+        // UDP only: the stack answers a dropped event with ICMP
+        constexpr uint8_t kUdp = 17;
+        const auto atThatInstant = [&r] { return Simulator::Now().GetSeconds() == r.wentDownAt; };
+        Ptr<Ipv4L3Protocol> l3 = down->GetObject<Ipv4L3Protocol>();
+        l3->TraceConnectWithoutContext(
+            "Tx", Callback<void, Ptr<const Packet>, Ptr<Ipv4>, uint32_t>(
+                      [&r, atThatInstant](Ptr<const Packet> p, Ptr<Ipv4>, uint32_t) {
+                          Ipv4Header ip;
+                          p->PeekHeader(ip);
+                          if (atThatInstant() && ip.GetProtocol() == kUdp) ++r.txAfterDown;
+                      }));
+        l3->TraceConnectWithoutContext(
+            "LocalDeliver",
+            Callback<void, const Ipv4Header&, Ptr<const Packet>, uint32_t>(
+                [&r, atThatInstant](const Ipv4Header& ip, Ptr<const Packet>, uint32_t) {
+                    if (atThatInstant() && ip.GetProtocol() == kUdp) ++r.rxAfterDown;
+                }));
+        if (s.downOn == "Drop") {
+            l3->TraceConnectWithoutContext(
+                s.downOn,
+                Callback<void, const Ipv4Header&, Ptr<const Packet>, Ipv4L3Protocol::DropReason,
+                         Ptr<Ipv4>, uint32_t>([&report](const Ipv4Header&, Ptr<const Packet>,
+                                                        Ipv4L3Protocol::DropReason, Ptr<Ipv4>,
+                                                        uint32_t) { report(); }));
+        } else if (s.downOn == "RouteChanged") {
+            down->TraceConnectWithoutContext(
+                s.downOn, Callback<void, Ipv4Address, Ipv4Address, bool>(
+                              [&report](Ipv4Address, Ipv4Address, bool) { report(); }));
+        } else if (s.downOn == "DataDecision") {
+            down->TraceConnectWithoutContext(
+                s.downOn, Callback<void, Ipv4Address, swarm::core::RouteAction>(
+                              [&report](Ipv4Address, swarm::core::RouteAction) { report(); }));
+        } else if (s.downOn == "ControlTx") {
+            down->TraceConnectWithoutContext(s.downOn,
+                                             Callback<void, uint8_t, bool, uint32_t>(
+                                                 [&report](uint8_t, bool, uint32_t) { report(); }));
+        } else {
+            down->TraceConnectWithoutContext(
+                s.downOn,
+                Callback<void, uint8_t, uint32_t>([&report](uint8_t, uint32_t) { report(); }));
+        }
+    } else if (s.downNode >= 0) {
         Ptr<RoutingProtocol> down =
             n.Get(static_cast<uint32_t>(s.downNode))->GetObject<RoutingProtocol>();
         Simulator::Schedule(Seconds(s.downAt), [&r, down] {
@@ -741,6 +806,75 @@ private:
     }
 };
 
+class DownFromSinkTest : public TestCase {
+public:
+    DownFromSinkTest() : TestCase("adapter: a trace sink may take its node down and up") {}
+
+private:
+    void DoRun() override {
+        // swarm-adapter-ns3 allows Shutdown, Crash and Start from a trace sink:
+        // the core that reports is then still at work (#201)
+        for (const std::string on : {"RouteChanged", "DataDecision", "ControlTx", "ControlRx"}) {
+            for (const int32_t node : {0, 1, 2}) {  // the sink, the relay, the source
+                for (const uint32_t report : {1u, 2u, 5u}) {
+                    for (const double downFor : {0.0, 0.5}) {
+                        Scenario s;
+                        s.positions = Line(3, 80.0);
+                        s.sources = {2};
+                        s.packets = 20;
+                        s.interval = 0.25;  // events from 1.2 s to 5.95 s
+                        s.time = 8.0;
+                        s.downNode = node;
+                        s.downOn = on;
+                        s.downReport = report;
+                        s.downFor = downFor;
+                        s.shutdown = report == 2;
+                        const ScenarioResult r = RunScenario(s);
+                        if (r.wentDownAt < 0) continue;  // that node has no such report
+                        ++m_downs[on];
+                        std::ostringstream what;
+                        what << on << " report " << report << " at node " << node << ", up after "
+                             << downFor << " s: ";
+                        // an event sent after the restart, not the one in hand
+                        const double next = r.wentDownAt + downFor + s.interval;
+                        NS_TEST_EXPECT_MSG_LT(next, 5.95, what.str() << "events follow");
+                        NS_TEST_EXPECT_MSG_GT(DeliveredBetween(r, next, 1e9), 0u,
+                                              what.str() << "deliveries resume");
+                        NS_TEST_EXPECT_MSG_EQ(r.txAfterDown, 0u,
+                                              what.str() << "nothing of the old life leaves");
+                        NS_TEST_EXPECT_MSG_EQ(r.rxAfterDown, 0u, what.str() << "nor is delivered");
+                    }
+                }
+            }
+        }
+        // of 18 each: only the source holds a path, the one; only the relay and
+        // the sink decide on foragers; few scouts pass a node a fifth time
+        const std::map<std::string, uint32_t> expected{
+            {"RouteChanged", 2}, {"DataDecision", 12}, {"ControlTx", 14}, {"ControlRx", 14}};
+        for (const auto& [on, downs] : expected)
+            NS_TEST_EXPECT_MSG_EQ(m_downs[on], downs, on << ": reports that took a node down");
+        // the drop of a held event that is too old: found by the purge before
+        // the next event, or by the purge before a retry scout
+        for (const double maxAge : {0.2, 0.6, 1.0}) {
+            Scenario s;
+            s.positions = Line(2, 500.0);  // the sink is out of reach: events are held
+            s.sources = {1};
+            s.packets = 20;
+            s.interval = 0.25;
+            s.time = 8.0;
+            s.queueMaxAge = maxAge;
+            s.downNode = 1;
+            s.downOn = "Drop";
+            s.downFor = 0.5;
+            const ScenarioResult r = RunScenario(s);
+            NS_TEST_EXPECT_MSG_GT(r.wentDownAt, 0.0, "a dropped event took the node down");
+            NS_TEST_EXPECT_MSG_GT(TxBetween(r, 1, r.wentDownAt + s.downFor, 1e9), 0u,
+                                  "and the node scouts again once it is back");
+        }
+    }
+    std::map<std::string, uint32_t> m_downs;
+};
+
 class DownSourceTest : public TestCase {
 public:
     DownSourceTest() : TestCase("adapter: a node going down reports its paths removed") {}
@@ -884,6 +1018,7 @@ public:
         AddTestCase(new EnergyReaderTest, Duration::QUICK);
         AddTestCase(new SinkRestartTest, Duration::QUICK);
         AddTestCase(new DownRelayTest, Duration::QUICK);
+        AddTestCase(new DownFromSinkTest, Duration::QUICK);
         AddTestCase(new DownSourceTest, Duration::QUICK);
         AddTestCase(new RetryStopsTest, Duration::QUICK);
         AddTestCase(new MixedMtuTest, Duration::QUICK);

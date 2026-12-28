@@ -42,6 +42,8 @@ void TestEventsQueuedDuringDiscoveryReleased(Checker& c);
 void TestPathLostWithoutSwarm(Checker& c);
 void TestIdlePathExpires(Checker& c);
 void TestForgottenPathsAreReported(Checker& c);
+void TestObserverMayCallBackOnPaths(Checker& c);
+void TestObserverMayCallBackOnForwarding(Checker& c);
 void TestDisjointPathsOnDiamond(Checker& c);
 void TestStochasticChoiceByReward(Checker& c);
 void TestChoiceByDanceNumber(Checker& c);
