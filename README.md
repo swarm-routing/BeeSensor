@@ -70,7 +70,7 @@ sequenceDiagram
 
 **Choosing one.** Each path gets a score, its dance number, from the emptiest battery on it and the readings waiting. Readings are spread over the paths in proportion to their scores.
 
-**Keeping it.** There are no periodic control packets and no error messages. The sink collects the foragers of a path and sends them back as one swarm. A path whose foragers do not return in time is dropped, and when none is left the next reading starts a new search.
+**Keeping it.** There are no periodic control packets and no error messages. The sink collects the foragers of a path and sends them back as one swarm. By default a path whose foragers do not return in time is dropped; with `PathRemovalByDance` it is dropped once it has used up its score and no swarm has returned in time. When no path is left, the next reading, or one already waiting, starts a new search.
 
 In full: [docs/architecture.md](docs/architecture.md).
 

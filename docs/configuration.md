@@ -16,7 +16,11 @@ An ns-3 attribute, on the command line of any program that parses it with
 `ns3::CommandLine`, or in code before the protocol is installed:
 
 ```bash
---ns3::beesensor::RoutingProtocol::ScoutSuppression=true
+# from the repository's folder, with swarm-adapter-ns3 beside it (development.md, "Get the code")
+docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/swarm-adapter-ns3:ro" \
+    ghcr.io/swarm-routing/ns3-dev:latest-debug \
+    ns3-build-contrib --run "beesensor-example --seed=1 --ns3::beesensor::RoutingProtocol::ScoutSuppression=true" \
+    swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
 ```
 
 ```cpp
@@ -56,14 +60,14 @@ Fields of `beesensor::core::Config`, declared in
 |---|---|---|---|---|---|---|
 | `unconditionalHops` | `uint8_t` | `2` | hops | 0 to 255 | implementation choice: §4.2.1 names it (Hl), an open description of BeeSensor gives 2 | rebuild |
 | `rebroadcastProbability` | `double` | `0.5` | none | 0 to 1 | implementation choice: §4.2.1 names it (pb); to be measured | rebuild |
-| `scoutTimeout` | `double` | `1.0` | s | 0 or more | implementation choice: the paper gives no wait before a new search | rebuild |
+| `scoutTimeout` | `double` | `1.0` | s | above 0, in ns-3 at least 1 ns; at 0 a waiting event restarts the search endlessly at the same instant | implementation choice: the paper gives no wait before a new search | rebuild |
 | `eventCacheSize` | `size_t` | `64` | events | 0 or more; 0 holds none | implementation choice: §4.3 calls the cache small | rebuild |
 
 ### Choosing a path
 
 | Name | Type | Default | Unit | Range | Source | Set by |
 |---|---|---|---|---|---|---|
-| `danceBeta` | `double` | `1.0` | none | any; below 1, a weaker path can score higher | implementation choice: 1, a full battery, makes a path's score proportional to its least remaining energy (§4.2.2, eq. 2, β) | rebuild |
+| `danceBeta` | `double` | `1.0` | none | any; below 1, a weaker path can score higher | implementation choice: 1, a full battery, makes a path's score proportional to its least remaining energy, before it is rounded up and capped at 65535 (§4.2.2, eq. 2, β) | rebuild |
 | `danceGamma` | `double` | `0.1` | none | above 0; otherwise every path scores 0 | implementation choice: a full path scores 10 with nothing waiting (§4.2.2, eq. 2, γ) | rebuild |
 | `foragerWindow` | `uint32_t` | `10` | events | 1 or more; 0 counts as 1 | implementation choice: a path with a tenth of the total score still gets one event in every window (§4.3, M) | rebuild |
 | `maxPaths` | `size_t` | `4` | paths | 1 or more; 0 counts as 1 | implementation choice: the paper gives no number | rebuild |

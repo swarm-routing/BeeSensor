@@ -120,21 +120,23 @@ docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/s
 The harness arm: `routing-compare`, from sim-tools, runs `beesensor` on a
 scenario and prints the `##RUN##` line (delivery ratio, delay, overhead). This
 is CI's smoke; the arm needs `--sink`, as BeeSensor only collects data at one
-sink:
+sink, and with `--BeeSensorBenchRequireDelivery=1` a run that delivers nothing
+fails:
 
 ```bash
 docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/swarm-adapter-ns3:ro" \
     -v "$PWD/../sim-tools:/src/sim-tools:ro" ghcr.io/swarm-routing/ns3-dev:latest-debug \
-    ns3-build-contrib --run "routing-compare --nNodes=20 --time=30 --runs=1 --sink=0 --pause=1000 --protocols=beesensor" \
+    ns3-build-contrib --run "routing-compare --nNodes=20 --time=30 --runs=1 --sink=0 --pause=1000 --protocols=beesensor --BeeSensorBenchRequireDelivery=1" \
     swarm-core=/src/swarm-adapter-ns3 routing-bench=/src/sim-tools/ns3/routing-bench beesensor=/src/beesensor/ns3
 ```
 
 Paired comparisons over many seeds run on GitHub Actions, through
 `benchmark-cell.yml` and sim-tools' `ns3-campaign`. The plans are in
 `tools/bench/campaigns/`: `smoke.yaml` compares a pull request's head with its
-base, and any change to `core/` or `ns3/` runs it; `switch-ab.yaml` compares
-the two default-off switches. The procedure is AGENTS.md "Build & verify".
-Dispatching needs write access to this repository.
+base, `switch-ab.yaml` the two default-off switches. Nothing starts them by
+itself: for a change to `core/` or `ns3/`, copy `smoke.yaml` with a new
+`generation` and the two commits, then dispatch it. The procedure is AGENTS.md
+"Build & verify"; dispatching needs write access to this repository.
 
 ## Docker and dev containers
 
@@ -195,7 +197,16 @@ the maintainer's request only; what each must show is [roadmap.md](roadmap.md).
   `VCPKG_ROOT` (see "Dependencies"), delete the directory and configure again.
   Or use `make core-test`, which needs no vcpkg.
 - **The first `core/` configure or `make core-test` fails offline.** Both
-  download swarm-core: run once online, or pass `SWARM_CORE_DIR`.
+  download swarm-core, and without `VCPKG_ROOT` `make core-test` does so on
+  every run. With a swarm-core checkout already on the machine, plain CMake
+  needs no network:
+
+  ```bash
+  cmake -S core -B build/core-offline -DCMAKE_BUILD_TYPE=Debug -DSWARM_CORE_DIR=/path/to/swarm-core/core
+  cmake --build build/core-offline -j
+  ctest --test-dir build/core-offline --output-on-failure --no-tests=error
+  ```
+
 - **The ns-3 build fails on a swarm-core symbol that CI does not complain
   about.** Your `../swarm-adapter-ns3` is not at the tag `ns3.yml` names
   (`make build` warns); check out that tag.

@@ -56,8 +56,10 @@ The ports are swarm-core's, declared in
 [`core/swarm-ports.h`](https://github.com/swarm-routing/swarm-core/blob/main/core/swarm-ports.h):
 `IClock`, `IRng`, `ITimerScheduler` and
 [`IEnergy`](https://swarm-routing.github.io/swarm-core/api/classswarm_1_1core_1_1IEnergy.html),
-the node's remaining battery as a fraction of a full one. In ns-3 it is read
-from the node's energy source; a node without one counts as full.
+the node's remaining battery as a fraction of a full one. In ns-3 it comes
+from the reader `SetEnergyReader` was given, if any (the harness arm gives one
+with `--energyJ`), else from the node's energy source. A node with neither
+sends "unset", which counts as full.
 
 ## An event, from the sensor to the sink
 
@@ -85,6 +87,11 @@ sequenceDiagram
     end
 ```
 
+- The diagram shows the default. With `scoutSuppression` a node without a path
+  first looks for a neighbour that has announced one with a beacon and sends
+  the event to it; while a neighbour is still searching, the event waits. A
+  beacon that arrives then releases it, though the node itself has no path.
+  Only without either does the node broadcast a scout.
 - The event that starts a search travels inside the scout, and the first
   copy to reach the sink delivers it.
 - Held events wait in the base class's queue, which can drop them for their
