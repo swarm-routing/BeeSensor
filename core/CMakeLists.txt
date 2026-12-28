@@ -134,8 +134,15 @@ if(BEESENSOR_CORE_TESTS)
   target_compile_definitions(beesensor_core_tests PRIVATE BEESENSOR_CORE_VERSION_STRING="${PROJECT_VERSION}")
   target_compile_options(beesensor_core_tests PRIVATE ${BEESENSOR_WARNINGS})
 
+  # swarm-core's protocol contract suite (its testbench/swarm-contract-tests.h,
+  # header-only): BeeSensor's router on the testbench, its own ctest case (#196).
+  add_executable(beesensor_contract_tests test/test-contract.cc)
+  target_link_libraries(beesensor_contract_tests PRIVATE beesensor_core)
+  target_compile_options(beesensor_contract_tests PRIVATE ${BEESENSOR_WARNINGS})
+
   enable_testing()
   add_test(NAME beesensor-core COMMAND beesensor_core_tests)
+  add_test(NAME beesensor-contract COMMAND beesensor_contract_tests)
 endif()
 
 if(BEESENSOR_CORE_INSTALL)
