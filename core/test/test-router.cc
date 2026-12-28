@@ -474,7 +474,7 @@ using Hops = std::vector<NodeAddress>;
 
 }  // namespace
 
-// An observer (a trace sink, in ns-3) may use the router it hears: the tables
+// An observer must not use the router it hears, but is tolerated: the tables
 // are changed before it is told, and nothing the router still holds can move.
 void TestObserverMayCallBackOnPaths(Checker& c) {
     const auto addThree = [](Solo& s) {

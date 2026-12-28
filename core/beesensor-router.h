@@ -107,8 +107,9 @@ public:
 
     void setControlSink(ControlSink sink) { controlSink_ = std::move(sink); }
     void setRouteReady(RouteReady ready) { routeReady_ = std::move(ready); }
-    /// An optional observer (not owned); nullptr removes it. A report may call
-    /// back into this router: a path it names is already added or removed.
+    /// An optional observer (not owned); nullptr removes it. It must not call
+    /// this router from a report, not even to read; the router tolerates it: a
+    /// path it names is already added or removed.
     void setObserver(swarm::core::IRouterObserver* observer) { observer_ = observer; }
 
     /// The packer: one event generated at this node.
