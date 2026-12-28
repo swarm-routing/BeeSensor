@@ -11,9 +11,99 @@
 | Community & docs | [![Colony Arena: BeeSensor](https://img.shields.io/badge/Colony%20Arena-project%20page-orange)](https://swarm-routing.github.io/projects/BeeSensor/) [![Open RCAPA](https://img.shields.io/github/issues/swarm-routing/BeeSensor/rcapa?label=open%20RCAPA&color=blue)](https://github.com/swarm-routing/BeeSensor/blob/main/docs/rcapa/README.md) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow)](https://www.conventionalcommits.org) |
 <!-- org-sync:end badges -->
 
-BeeSensor (Saleem, Ullah & Farooq, [Information Sciences 200, 2012](https://doi.org/10.1016/j.ins.2012.02.024); first published at [EvoWorkshops 2007](https://doi.org/10.1007/978-3-540-71805-5_9)), the honeybee-inspired, energy-aware routing protocol for wireless sensor networks, as a standalone swarm routing protocol: many-to-one convergecast to a sink, scored through swarm-core's energy port (`IEnergy`). It descends from [BeeAdHoc](https://github.com/swarm-routing/BeeAdHoc), the same group's protocol for mobile ad hoc networks.
+BeeSensor is a routing protocol for wireless sensor networks modelled on honeybees, from [Saleem, Ullah and Farooq, 2012](https://doi.org/10.1016/j.ins.2012.02.024): many battery-powered sensors send their readings to one collecting node, the sink, over several paths, and paths with more battery left carry more.
+This repository implements it as a simulator-free `core/` (C++23) and the ns-3 module `beesensor`, on [`swarm-core`](https://github.com/swarm-routing/swarm-core).
+It is for researchers who study or compare energy-aware sensor routing, and for anyone who wants to embed the algorithm without a simulator. It descends from [BeeAdHoc](https://github.com/swarm-routing/BeeAdHoc), a protocol of the same group for mobile ad hoc networks.
 
-**Status: v0 from public secondary sources.** The papers are closed-access, so the paper-fidelity sheet ([`docs/fidelity.md`](docs/fidelity.md)) and the simulator-free C++ `core/` (CMake package `beesensor-core`) built on it are a v0 from open descriptions of BeeSensor. No claim of paper fidelity is made. The ns-3 module (`ns3/`, contrib module `beesensor`) is being built (#88, #89, #90); the anchor waits on the papers. The first release, v0.1.0, is cut on the maintainer's word (#113) before the comparator gates, so no number from it counts as a benchmark result. The release ladder is [`docs/roadmap.md`](docs/roadmap.md); the plan is #3 and swarm-routing/.github#672.
+## Status
+
+- **Released:** v0.1.0 (2026-12-04), an early version. Its package holds `core/` only; the ns-3 module is built from this repository.
+- **Works:** finding paths to a sink, spreading data over them by remaining battery, and dropping paths that stop answering. Two mechanisms of the paper are switches, off by default.
+- **Not shown yet:** that it behaves as the paper reports. The maintainer has not yet reviewed the [comparison with the paper](docs/fidelity.md), and no run has reproduced one of its results. No number from this code counts as a benchmark result.
+- **Not implemented:** the paper's network with long-range relay nodes (its section 6).
+
+The plan: [docs/roadmap.md](docs/roadmap.md).
+
+## Quick start
+
+With `git`, `make` and Docker on Linux x64, simulate 16 battery-powered sensors in a 4 by 4 grid in ns-3, 15 of them sending readings to the sink in one corner:
+
+```bash
+git clone https://github.com/swarm-routing/BeeSensor.git && cd BeeSensor
+make swarm-adapter   # clones the ns-3 module swarm-core next to this checkout, at the pinned release
+docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/swarm-adapter-ns3:ro" \
+    ghcr.io/swarm-routing/ns3-dev:latest-debug \
+    ns3-build-contrib --run "beesensor-example --seed=1 --side=4 --time=60" \
+    swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
+```
+
+After the build it prints one line per sensor and a total, the same on every run with the same seed:
+
+```text
+##FLOW## src=10.1.0.15 dst=10.1.0.1 tx=27 rx=27
+##FLOW## src=10.1.0.16 dst=10.1.0.1 tx=27 rx=27
+##TOTAL## protocol=beesensor nodes=16 tx=405 rx=399 pdr=0.9852 sources_with_path=15 min_energy=0.5063
+```
+
+`pdr` is the share of readings that arrived, `min_energy` the emptiest battery at the end (1 is full).
+
+To use `core/` from CMake: [docs/install.md](docs/install.md). Building, testing and the comparison harness: [docs/development.md](docs/development.md).
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant S as Sensor
+    participant A as Relay
+    participant K as Sink
+    S->>A: forward scout, a broadcast with the first reading inside
+    A->>K: forward scout, repeated
+    K-->>A: backward scout: builds the path
+    A-->>S: backward scout, with the path's lowest battery
+    S->>A: forager: a reading
+    A->>K: forager
+    K-->>A: swarm: the foragers return together
+    A-->>S: swarm, with the path's lowest battery now
+```
+
+**Finding a path.** A sensor with a reading and no path broadcasts a forward scout that carries the reading. Nodes near it always repeat the scout, nodes further away only with some probability. The sink answers with a backward scout per neighbour the scout came from, so a sensor can get several paths that share no relay.
+
+**Choosing one.** Each path gets a score, its dance number, from the emptiest battery on it and the readings waiting. Readings are spread over the paths in proportion to their scores.
+
+**Keeping it.** There are no periodic control packets and no error messages. The sink collects the foragers of a path and sends them back as one swarm. A path whose foragers do not return in time is dropped, and when none is left the next reading starts a new search.
+
+In full: [docs/architecture.md](docs/architecture.md).
+
+## Configuration
+
+What a first user changes, as attributes of `ns3::beesensor::RoutingProtocol`:
+
+- the sink: `BeeSensorHelper::SetSinks` in the scenario. Without one, no path is ever found.
+- `ScoutSuppression` (default `false`): a sensor waits while a neighbour is searching, then sends its readings through that neighbour.
+- `PathRemovalByDance` (default `false`): a path takes only as many readings as its score, until a swarm returns.
+- `BroadcastJitter` (default `10ms`): the longest random wait before a scout is broadcast.
+
+The Quick start's run with the first switch on, from the same directory:
+
+```bash
+docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/swarm-adapter-ns3:ro" \
+    ghcr.io/swarm-routing/ns3-dev:latest-debug \
+    ns3-build-contrib --run "beesensor-example --seed=1 --side=4 --time=60 --ns3::beesensor::RoutingProtocol::ScoutSuppression=true" \
+    swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
+```
+
+Every parameter, its default and where it comes from: [docs/configuration.md](docs/configuration.md).
+
+## Documentation
+
+| Page | What it answers |
+|---|---|
+| [docs/README.md](docs/README.md) | The map of every page. |
+| [docs/architecture.md](docs/architecture.md) | The layers and ports, each class with its file. |
+| [docs/configuration.md](docs/configuration.md) | Every parameter: default, unit, source. |
+| [docs/fidelity.md](docs/fidelity.md) | What matches the paper, and every deviation. |
+| [docs/install.md](docs/install.md) | Installing `core/` and the ns-3 module. |
+| [Project page](https://swarm-routing.github.io/projects/BeeSensor/) | The project on the org's site. |
 
 <!-- org-sync:begin develop -->
 ## Develop
@@ -64,10 +154,6 @@ What is planned and in progress here: the issues labelled [`epic`](https://githu
 | [#40](https://github.com/swarm-routing/BeeSensor/issues/40) core/: BeeSensor's simulator-free C++ core on swarm-core (package beesensor-core) | In progress | 3 / 3 |
 
 <!-- epics:end -->
-
-## Install
-
-Installing `core/` and using it from CMake: [docs/install.md](docs/install.md).
 
 ## Licence
 

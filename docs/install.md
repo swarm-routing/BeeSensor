@@ -1,36 +1,73 @@
 # Install BeeSensor
 
-BeeSensor is a v0 from public secondary sources (no claim of paper fidelity,
-[`docs/fidelity.md`](fidelity.md)) and has **no release yet**. What you can
-install today is `core/`, the simulator-free C++ library (CMake package
-`beesensor-core`). The ns-3 module (`ns3/`) is being built and has no
-release; no OMNeT++ support exists.
+Two parts can be installed: `core/`, the simulator-free C++ library (CMake
+package `beesensor-core`, released as v0.1.0), and the ns-3 module
+`beesensor`, which is built from this repository. How far the code follows
+its paper is in [`docs/fidelity.md`](fidelity.md); no OMNeT++ support exists.
 
 ## Supported platforms
 
 | Part | Platform | Compiler, C++ standard | CMake | Simulator |
 |------|----------|------------------------|-------|-----------|
 | `core/` | Linux x64 (Ubuntu 24.04, as CI; the commands below were run there with GCC 13.3) | GCC 13 / Clang 18, C++23 | 3.28 | none |
-| ns-3 module | the `ns3-dev` image (ns-3 3.49, as CI) | its GCC, C++23 | its own | ns-3 3.49 on swarm-adapter-ns3 v2.2.3 |
+| ns-3 module | the `ns3-dev` image (ns-3 3.49, as CI) | its GCC, C++23 | its own | ns-3 3.49 on the swarm-adapter-ns3 release [`ns3.yml`](../.github/workflows/ns3.yml) names |
 
 ## Linux through vcpkg (manifest mode)
 
-The vcpkg port `beesensor-core` arrives with the first release: it is a
-template in [swarm-routing/vcpkg-registry](https://github.com/swarm-routing/vcpkg-registry)
-(`templates/beesensor-core/`), not yet in its `ports/`. Until then, build and
-install `core/` with CMake, below.
+The port `beesensor-core` is in
+[swarm-routing/vcpkg-registry](https://github.com/swarm-routing/vcpkg-registry)
+and builds the released `core/`; it brings swarm-core with it. Set vcpkg up
+once:
 
-`core/` itself takes swarm-core through vcpkg in manifest mode: `vcpkg.json`
-depends on `swarm-core` and pins its version, `vcpkg-configuration.json` takes
-the port from the org's registry. CI builds this way (the `core` workflow, with
-the org's `setup-vcpkg` action); this was not run in the session that wrote
-this guide.
+```bash
+git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+"$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+export VCPKG_ROOT="$HOME/vcpkg"
+```
+
+Then put these two files in your project, with the `CMakeLists.txt` and
+`main.cc` shown [below](#linux-with-cmake). `vcpkg.json`:
+
+```json
+{
+  "name": "my-simulation",
+  "version": "0.1.0",
+  "dependencies": ["beesensor-core"]
+}
+```
+
+`vcpkg-configuration.json`, where each `baseline` is a commit of that
+registry (`git -C "$VCPKG_ROOT" rev-parse HEAD` for the builtin one, the
+latest commit of the registry's `main` for ours):
+
+```json
+{
+  "default-registry": {
+    "kind": "builtin",
+    "baseline": "<vcpkg commit>"
+  },
+  "registries": [
+    {
+      "kind": "git",
+      "repository": "https://github.com/swarm-routing/vcpkg-registry",
+      "baseline": "<vcpkg-registry commit>",
+      "packages": ["swarm-core", "beesensor-core"]
+    }
+  ]
+}
+```
+
+```bash
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build
+./build/my-simulation    # beesensor-core 0.1.0
+```
 
 ## Linux with CMake
 
 Build `core/`, run its tests, install it, and use it from another CMake
 project. swarm-core comes first, from an installed package (the Makefile's
-`make swarm-core` fetches it at the tag `swarm-core.lock` names, `v2.2.1`, into
+`make swarm-core` fetches it at the tag `swarm-core.lock` names into
 `~/.cache/swarm-routing/swarm-core`):
 
 ```bash
@@ -95,23 +132,19 @@ Then, in that directory:
 ```bash
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/local"
 cmake --build build
-./build/my-simulation    # beesensor-core 0.0.0
+./build/my-simulation    # beesensor-core 0.1.0
 ```
 
-The version printed is `.cz.toml`'s (`0.0.0` until the first release). Before
+The version printed is the one in `.cz.toml`. Before
 1.0 a `0.y` package satisfies a request for the same `0.y` only.
 
 ## ns-3
 
 The contrib module `beesensor` (`ns3/`) builds into an ns-3 tree next to
-swarm-adapter-ns3's `swarm-core`; it has no release yet. In the `ns3-dev`
-image, as `make build` runs it:
-
-```bash
-ns3-build-contrib --test swarm-core=/src/swarm-adapter-ns3 beesensor=/src/beesensor/ns3
-```
-
-This section gets one subsection per ns-3 release once a release supports one.
+swarm-adapter-ns3's module `swarm-core`. CI builds it on the ns-3 release the
+`ns3-dev` image holds, 3.49 today; no other release is supported. The
+commands, from the clones to a first run, are in the README's
+[Quick start](../README.md#quick-start).
 
 ## OMNeT++
 

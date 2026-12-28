@@ -7,7 +7,7 @@ must keep are in [AGENTS.md](../AGENTS.md) ("Golden rules"); how issues and
 pull requests work is in the org's
 [CONTRIBUTING.md](https://github.com/swarm-routing/.github/blob/main/CONTRIBUTING.md).
 What the protocol does and how sure that is: [architecture.md](architecture.md)
-and [fidelity.md](fidelity.md) (a v0 from public secondary sources).
+and [fidelity.md](fidelity.md).
 
 ## Prerequisites
 
