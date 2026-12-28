@@ -155,14 +155,16 @@ void RoutingProtocol::CreateRouter() {
     m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, config, m_clock,
                                               Rng(), *m_routerTimers, &m_energy);
     m_router->setObserver(&Observer());
-    m_router->setControlSink([this](const core::Decision& d) {
+    m_router->setControlSink([this, router = m_router.get()](const core::Decision& d) {
+        if (!Current(router)) return;
         if (d.action == RouteAction::Broadcast && d.message) {
             // A retry scout: no event. It searches for the events still held;
             // when the queue dropped them all on its own, there is nothing to
             // search for, and the core learns so (its retries stop).
             GetDeferredQueue()->Purge();
+            if (!Current(router)) return;  // a drop took the node down
             if (GetDeferredQueue()->Size() == 0) {
-                if (m_router) m_router->setQueuedEvents(0);  // else a drop took the node down
+                m_router->setQueuedEvents(0);
                 return;
             }
             Broadcast(MakeControlPacket(*d.message));
@@ -276,7 +278,12 @@ RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const I
         DropData(p, header, ecb);
         return Outcome::Dropped;
     }
+    const core::Router* router = m_router.get();
     const core::Decision d = (transit ? m_router->onTransitEvent() : m_router->onEvent()).decision;
+    if (!Current(router)) {
+        DropData(p, header, ecb);
+        return Outcome::Dropped;
+    }
     NS_LOG_DEBUG("event for " << header.GetDestination() << ": action "
                               << static_cast<int>(d.action) << " next "
                               << ToIpv4Address(d.nextHop));
@@ -306,12 +313,16 @@ RoutingProtocol::Outcome RoutingProtocol::Originate(Ptr<const Packet> p, const I
 void RoutingProtocol::Resume() {
     // Every held event, oldest first per destination, offered to onEvent
     // again: sent, held again (keeping its first enqueue time) or dropped.
+    const core::Router* router = m_router.get();
     std::set<Ipv4Address> dsts;
     dsts.swap(m_deferred);
     for (const Ipv4Address dst : dsts) {
         std::vector<DeferredPacket> again;
         for (DeferredPacket& e : GetDeferredQueue()->Release(dst)) {
-            if (!m_router) return;
+            if (!Current(router)) {  // the node went down: its held events go too
+                DropData(e.packet, e.header, e.ecb);
+                continue;
+            }
             // a held transit event keeps to one transit hop (its hold class)
             switch (Originate(e.packet, e.header, e.ucb, e.ecb, e.holdClass == kTransitHoldClass)) {
             case Outcome::Sent:
@@ -323,6 +334,11 @@ void RoutingProtocol::Resume() {
             case Outcome::Dropped:
                 break;
             }
+        }
+        if (!Current(router)) {
+            for (const DeferredPacket& e : again)
+                DropData(e.packet, e.header, e.ecb);
+            return;
         }
         if (!again.empty()) {
             m_deferred.insert(dst);
@@ -369,8 +385,9 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         own.SetTtl(header.GetTtl() + 1);
         // The deferred queue is the event cache: it drops held events on its
         // own (age, overflow), so the core admits by what it still holds.
+        const core::Router* router = m_router.get();
         GetDeferredQueue()->Purge();
-        if (!m_router) {  // the error callback of a purged event took the node down
+        if (!Current(router)) {  // the error callback of a purged event took the node down
             DropData(p, header, ecb);
             return true;
         }
@@ -397,14 +414,20 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         // a neighbour's event for this node's packer (fidelity.md, transit
         // foragers): the core admits it by the events the queue still holds,
         // as for this node's own
+        const core::Router* router = m_router.get();
         GetDeferredQueue()->Purge();
-        if (!m_router) {  // the error callback of a purged event took the node down
+        if (!Current(router)) {  // the error callback of a purged event took the node down
             DropData(p, header, ecb);
             return true;
         }
         m_router->setQueuedEvents(GetDeferredQueue()->Size());
     }
+    const core::Router* router = m_router.get();
     const core::Decision d = m_router->onData(forager, from);
+    if (!Current(router)) {
+        DropData(p, header, ecb);
+        return true;
+    }
     NS_LOG_DEBUG("forager of " << ToIpv4Address(forager.source) << " path " << forager.pathId
                                << ": action " << static_cast<int>(d.action) << " next "
                                << ToIpv4Address(d.nextHop));
@@ -463,8 +486,10 @@ void RoutingProtocol::RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address r
         return;
     }
     const swarm::core::NodeAddress f = ToNodeAddress(from);
+    const core::Router* router = m_router.get();
     if (const auto* s = std::get_if<core::ForwardScout>(&c->message)) {
         for (const core::Decision& d : m_router->onForwardScout(*s, f)) {
+            if (!Current(router)) return;
             if (d.action == RouteAction::Deliver) {
                 if (c->payload) DeliverScoutEvent(c->payload, receiver);
             } else if (d.action == RouteAction::Broadcast && d.message) {
@@ -479,11 +504,14 @@ void RoutingProtocol::RecvControl(Ptr<Packet> p, Ipv4Address from, Ipv4Address r
             }
         }
     } else if (const auto* b = std::get_if<core::BackwardScout>(&c->message)) {
-        Execute(m_router->onBackwardScout(*b, f), Encode);
+        const core::Decision d = m_router->onBackwardScout(*b, f);
+        if (Current(router)) Execute(d, Encode);
     } else if (const auto* w = std::get_if<core::Swarm>(&c->message)) {
-        Execute(m_router->onSwarm(*w, f), Encode);
+        const core::Decision d = m_router->onSwarm(*w, f);
+        if (Current(router)) Execute(d, Encode);
     } else if (const auto* bc = std::get_if<core::Beacon>(&c->message)) {
-        Execute(m_router->onBeacon(*bc, f), Encode);
+        const core::Decision d = m_router->onBeacon(*bc, f);
+        if (Current(router)) Execute(d, Encode);
     }
 }
 

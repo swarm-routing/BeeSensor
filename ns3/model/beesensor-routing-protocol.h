@@ -106,6 +106,11 @@ protected:
 private:
     void CreateRouter();
     void DropRouter();
+    /// Whether `router`, taken before a call that reports or drops, is still
+    /// the node's: a trace sink may have taken the node down in it, and then
+    /// nothing the call decided is carried out (the pointer is not reused, as
+    /// DropRouter keeps the router until the event is over).
+    bool Current(const core::Router* router) const { return m_router.get() == router; }
     /// The largest event that still fits one frame on every interface, in a
     /// forward scout (the larger of the two wrappings).
     uint32_t MaxEventSize() const;

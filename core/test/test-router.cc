@@ -532,6 +532,46 @@ void TestObserverMayCallBackOnPaths(Checker& c) {
         c.expect(seen.removed == Hops{1, 3} && seen.added == 3, "cap: each eviction is reported");
     }
     {
+        // a call back that puts a weak path back at every removal
+        Config one;
+        one.maxPaths = 1;
+        Solo s(false, one);
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 3000}, 1);
+        std::uint32_t id = 300;
+        std::function<void()> refill = [&] {
+            if (id == 320) return;  // bounds the loop under test
+            seen.back = refill;
+            s.router.onBackwardScout(BackwardScout{1, 10, 9, id++, 1, 1000}, 3);
+        };
+        seen.back = refill;
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 1, 9000}, 2);
+        c.expect(id == 301 && s.router.paths().size() == 1,
+                 "cap: refilled at each removal, it ends");
+        c.expect(static_cast<std::size_t>(seen.added) ==
+                     seen.removed.size() + s.router.paths().size(),
+                 "cap: refilled, every path is reported in and out once");
+    }
+    {
+        // the first removal of a batch forgets the paths and takes the observer away
+        Solo s;
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        for (std::uint32_t i = 1; i <= 3; ++i)
+            s.router.onBackwardScout(BackwardScout{1, 10, 9, 100 * i, 1, 9000},
+                                     static_cast<NodeAddress>(i));
+        s.clock.t = 10.5;  // all idle past the forager TTL
+        seen.back = [&] {
+            s.router.forgetPaths();
+            s.router.setObserver(nullptr);
+        };
+        s.router.paths();
+        c.expect(seen.removed == Hops{1, 2, 3}, "a node down from a batch reports all of it");
+    }
+    {
         Solo s;
         CallsBack seen;
         s.router.setObserver(&seen);

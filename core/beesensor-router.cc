@@ -71,17 +71,25 @@ void Router::received(Kind kind) {
 // ---- expiry (fidelity.md: path maintenance; forager TTL; entry lifetime) ----
 
 template <typename Predicate> void Router::removePaths(Predicate gone) {
-    std::vector<std::pair<NodeAddress, NodeAddress>> removed;  // (sink, next hop)
-    std::erase_if(paths_, [&](const Path& p) {
+    const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
         if (!gone(p)) return false;
-        removed.emplace_back(p.sink, p.nextHop);
+        removed_.emplace_back(p.sink, p.nextHop);
         return true;
     });
-    if (removed.empty()) return;
+    if (erased == 0) return;
     windowStale_ = true;
-    // last: an observer may call back into the router and change the paths
-    for (const auto& [sink, nextHop] : removed)
+    reportRemoved();
+}
+
+// An observer may call back into the router and remove more paths: each entry
+// is taken out before it is told, so whichever call reports it, in order, does
+// so once, and a node taken down half way still reports the rest.
+void Router::reportRemoved() {
+    while (!removed_.empty()) {
+        const auto [sink, nextHop] = removed_.front();
+        removed_.pop_front();
         if (observer_) observer_->onRouteChanged(sink, nextHop, false);
+    }
 }
 
 void Router::expirePaths() {
@@ -99,12 +107,11 @@ void Router::expirePaths() {
 }
 
 void Router::forgetPaths() {
-    std::vector<Path> gone;
-    gone.swap(paths_);  // first: an observer that reads paths() finds none
+    for (const Path& p : paths_)
+        removed_.emplace_back(p.sink, p.nextHop);
+    paths_.clear();  // first: an observer that reads paths() finds none
     windowStale_ = true;
-    if (!observer_) return;
-    for (const Path& p : gone)
-        if (observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
+    reportRemoved();
 }
 
 void Router::expire() {
@@ -413,21 +420,24 @@ std::vector<Decision> Router::onForwardScout(const ForwardScout& scout, NodeAddr
 }
 
 void Router::addPath(const Path& p) {
-    for (const Path& q : paths_) {
-        if (q.sink == p.sink && q.pathId == p.pathId) return;
-    }
-    if (paths_.size() >= config_.maxPaths) {
+    std::optional<std::uint32_t> evictedDance;
+    while (true) {
+        for (const Path& q : paths_) {
+            if (q.sink == p.sink && q.pathId == p.pathId) return;
+        }
+        if (paths_.size() < config_.maxPaths) break;
         auto worst =
             std::min_element(paths_.begin(), paths_.end(),
                              [](const Path& a, const Path& b) { return a.dance < b.dance; });
         if (worst->dance >= p.dance) return;
+        // A second round only follows a call back that filled the table again;
+        // each must evict a better path than the last, so they end.
+        if (evictedDance && worst->dance <= *evictedDance) return;
+        evictedDance = worst->dance;
         const Path evicted = *worst;
         paths_.erase(worst);
         windowStale_ = true;
         if (observer_) observer_->onRouteChanged(evicted.sink, evicted.nextHop, false);
-        // from the top: the observer may have called back and added a path
-        addPath(p);
-        return;
     }
     paths_.push_back(p);
     windowStale_ = true;
