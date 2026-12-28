@@ -806,6 +806,37 @@ private:
     }
 };
 
+class DownWhileScoutWaitsTest : public TestCase {
+public:
+    DownWhileScoutWaitsTest()
+        : TestCase("adapter: a scout waiting out its jitter does not outlive its node") {}
+
+private:
+    void DoRun() override {
+        Scenario s;
+        s.positions = Line(2, 500.0);  // the sink is out of reach: only scouts leave
+        s.sources = {1};
+        s.packets = 20;
+        s.interval = 0.25;
+        s.time = 5.0;
+        const double first = 1.1;  // the first event; its scout leaves up to 10 ms later
+        NS_TEST_EXPECT_MSG_GT(TxBetween(RunScenario(s), 1, first, first + 0.02), 0u,
+                              "with no crash the scout leaves");
+        for (const bool shutdown : {false, true}) {
+            s.downNode = 1;
+            s.downAt = first + 1e-6;
+            s.downFor = 0.5;
+            s.shutdown = shutdown;
+            const ScenarioResult r = RunScenario(s);
+            const std::string how = shutdown ? "shutdown" : "crash";
+            NS_TEST_EXPECT_MSG_EQ(TxBetween(r, 1, s.downAt, s.downAt + s.downFor), 0u,
+                                  how << ": nothing leaves while the node is down");
+            NS_TEST_EXPECT_MSG_GT(TxBetween(r, 1, s.downAt + s.downFor, 1e9), 0u,
+                                  how << ": it scouts again once it is back");
+        }
+    }
+};
+
 class DownFromSinkTest : public TestCase {
 public:
     DownFromSinkTest() : TestCase("adapter: a trace sink may take its node down and up") {}
@@ -1018,6 +1049,7 @@ public:
         AddTestCase(new EnergyReaderTest, Duration::QUICK);
         AddTestCase(new SinkRestartTest, Duration::QUICK);
         AddTestCase(new DownRelayTest, Duration::QUICK);
+        AddTestCase(new DownWhileScoutWaitsTest, Duration::QUICK);
         AddTestCase(new DownFromSinkTest, Duration::QUICK);
         AddTestCase(new DownSourceTest, Duration::QUICK);
         AddTestCase(new RetryStopsTest, Duration::QUICK);
