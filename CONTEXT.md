@@ -22,7 +22,8 @@ therefore a v0 from open secondary descriptions, and `core/` v0 is built on
 it (#40). For such a sheet, CodeRabbit's review plus green required checks
 count as the review (maintainer, 2026-11-24, swarm-routing/.github#881, quoted
 on #46). The maintainer's own review follows once the papers are in hand. The
-anchor gate stays open and there is no release.
+anchor gate stays open. [SUF12] has since been read in full (#120), and v0.1.0
+was released on 2026-12-04 on the maintainer's word (#113).
 
 History of the scope: swarm-routing/.github#54 first listed BeeSensor as out
 of scope, as part of the ruled-out low-power duty-cycled radio family
@@ -41,8 +42,8 @@ BeeSensor is by the same group (Farooq) as BeeHive and BeeAdHoc
 a hive at each node) from MANET routing to sensor networks. Where BeeAdHoc
 routes any-to-any between mobile nodes, BeeSensor routes many-to-one from
 sensors to a sink and weighs the nodes' remaining energy. What it takes from
-BeeAdHoc, and what it changes, is read from [SUF12] and [SF07] into
-`docs/fidelity.md`; until then this is the lineage only, not a
+BeeAdHoc, and what it changes, is read from the papers into
+`docs/fidelity.md`; this section is the lineage only, not a
 specification (golden rule 12).
 
 ## Glossary
@@ -55,7 +56,9 @@ specification (golden rule 12).
 
 ## Open questions
 
-- The papers' texts: both are closed-access (OpenAlex, 2026-11-24). Reading
-  them is a maintainer step (#25); every fidelity row waits on it.
+- [SF07]'s text: closed-access (OpenAlex, 2026-11-24) and still unread.
+  Reading it is a maintainer step (#25); what it would add to
+  `docs/fidelity.md` is listed there under "Differences between [SF07] and
+  [SUF12]".
 - Whether a swarm-core energy port release carries what BeeSensor scores
   (swarm-routing/swarm-core#10).
