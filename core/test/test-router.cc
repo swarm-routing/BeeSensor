@@ -7,7 +7,9 @@
 #include "beesensor-router.h"
 #include "beesensor-test-support.h"
 
+#include <functional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -442,6 +444,176 @@ void relayPath(Solo& s, std::uint32_t gen, std::uint32_t pathId) {
 }
 
 }  // namespace
+
+namespace {
+
+// Counts removals and calls `back` once, from the first report of a kind
+// that is asked for.
+struct CallsBack : swarm::core::IRouterObserver {
+    enum class On { Removal, Sent, Data } on = On::Removal;
+    std::function<void()> back;
+    std::vector<NodeAddress> removed;  // next hops
+    int added = 0;
+    void fire(On what) {
+        if (what != on) return;
+        if (auto call = std::exchange(back, nullptr)) call();
+    }
+    void onRouteChanged(NodeAddress, NodeAddress nextHop, bool isAdded) override {
+        if (isAdded) {
+            ++added;
+            return;
+        }
+        removed.push_back(nextHop);
+        fire(On::Removal);
+    }
+    void onControlSent(std::uint8_t, bool, std::uint32_t) override { fire(On::Sent); }
+    void onDataDecision(NodeAddress, RouteAction) override { fire(On::Data); }
+};
+
+using Hops = std::vector<NodeAddress>;
+
+}  // namespace
+
+// An observer (a trace sink, in ns-3) may use the router it hears: the tables
+// are changed before it is told, and nothing the router still holds can move.
+void TestObserverMayCallBackOnPaths(Checker& c) {
+    const auto addThree = [](Solo& s) {
+        for (std::uint32_t i = 0; i < 3; ++i)
+            s.router.onBackwardScout(BackwardScout{1, 10, 9, 500 + i, 1, 9000},
+                                     static_cast<NodeAddress>(50 + i));
+    };
+    {
+        Solo s;
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 9000}, 1);
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 9000}, 2);
+        s.clock.t = 10.5;  // both idle past the forager TTL
+        seen.back = [&] { addThree(s); };
+        s.router.paths();
+        c.expect(seen.removed == Hops{1, 2}, "expiry: each path is reported removed once");
+        c.expect(s.router.paths().size() == 3 && seen.added == 5,
+                 "expiry: the paths added from the report are kept");
+    }
+    {
+        Config config;
+        config.pathRemovalByDance = true;
+        config.foragerTtl = 1000;
+        Solo s(false, config);
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 1000}, 1);  // DN 1
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 2, 1000}, 2);
+        s.router.onEvent();
+        s.router.onEvent();  // both budgets spent
+        seen.back = [&] { addThree(s); };
+        s.timers.advance(config.foragerReturnWait);
+        c.expect(seen.removed == Hops{1, 2}, "dance timer: each path is reported removed once");
+        c.expect(s.router.paths().size() == 3,
+                 "dance timer: the paths added from the report are kept");
+    }
+    {
+        Config one;
+        one.maxPaths = 1;
+        Solo s(false, one);
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 3000}, 1);
+        seen.back = [&] {
+            c.expect(s.router.paths().empty(), "cap: the evicted path is gone when reported");
+            s.router.onBackwardScout(BackwardScout{1, 10, 9, 303, 1, 5000}, 3);
+        };
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 1, 9000}, 2);
+        c.expect(s.router.paths().size() == 1 && s.router.paths()[0].nextHop == 2,
+                 "cap: it holds, and the best path stays");
+        c.expect(seen.removed == Hops{1, 3} && seen.added == 3, "cap: each eviction is reported");
+    }
+    {
+        Solo s;
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onEvent();
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 101, 1, 9000}, 1);
+        s.router.onBackwardScout(BackwardScout{1, 10, 9, 202, 1, 9000}, 2);
+        seen.back = [&] { s.router.forgetPaths(); };
+        s.router.onSwarm(Swarm{10, 9, 202, 0, 1, 500}, 2);  // below pL
+        c.expect(seen.removed == Hops{2, 1} && s.router.paths().empty(),
+                 "pL: all paths forgotten from the report, each reported once");
+    }
+}
+
+void TestObserverMayCallBackOnForwarding(Checker& c) {
+    // a second visit of the backward scout flushes the entry in use (a loop)
+    const auto flush = [](Solo& s, NodeAddress sink) {
+        s.router.onBackwardScout(BackwardScout{1, 0, sink, 11, 3, kEnergyUnset}, 8);
+    };
+    {
+        Solo s;
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        relayPath(s, 1, 11);
+        seen.on = CallsBack::On::Data;
+        seen.back = [&] { flush(s, 9); };
+        DataHeader h{0, 9, 11, 1, kEnergyUnset};
+        const Decision d = s.router.onData(h, 0);
+        c.expect(d.action == RouteAction::Unicast && d.nextHop == 8, "a forager keeps its hop");
+    }
+    {
+        Solo s;
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        relayPath(s, 1, 11);
+        seen.on = CallsBack::On::Sent;
+        seen.back = [&] { flush(s, 9); };
+        const Decision d = s.router.onSwarm(Swarm{0, 9, 11, 1, 1, kEnergyUnset}, 8);
+        c.expect(d.action == RouteAction::Unicast && d.nextHop == 0, "a swarm keeps its hop");
+    }
+    {
+        Config config;
+        config.scoutCacheSize = 1;
+        Solo s(false, config);
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onForwardScout(ForwardScout{1, 0, 0, kEnergyUnset}, 0);
+        seen.on = CallsBack::On::Sent;
+        seen.back = [&] { s.router.onForwardScout(ForwardScout{2, 4, 0, kEnergyUnset}, 4); };
+        const Decision d = s.router.onBackwardScout(BackwardScout{1, 0, 9, 11, 3, kEnergyUnset}, 8);
+        c.expect(d.action == RouteAction::Unicast && d.nextHop == 0,
+                 "a backward scout keeps its hop");
+    }
+    {
+        Solo s(true);  // the sink, node 10
+        CallsBack seen;
+        std::vector<Decision> sent;
+        s.router.setControlSink([&](const Decision& d) { sent.push_back(d); });
+        const auto out = s.router.onForwardScout(ForwardScout{1, 0, 2, kEnergyUnset}, 5);
+        const auto& b = std::get<BackwardScout>(*out.at(1).message);
+        DataHeader h{0, b.sink, b.pathId, 2, kEnergyUnset};
+        s.router.onData(h, 5);
+        s.router.setObserver(&seen);
+        seen.on = CallsBack::On::Sent;
+        seen.back = [&] { s.router.onBackwardScout(b, 8); };
+        s.timers.advance(1.0);
+        c.expect(sent.size() == 1 && sent[0].nextHop == 5, "the sink's swarm keeps its hop");
+    }
+    {
+        Config config;
+        config.scoutSuppression = true;
+        config.beaconTableSize = 1;
+        Solo s(false, config);
+        CallsBack seen;
+        s.router.setObserver(&seen);
+        s.router.onBeacon(Beacon{7, 9000}, 7);
+        seen.on = CallsBack::On::Data;
+        seen.back = [&] { s.router.onBeacon(Beacon{6, 9000}, 6); };
+        const Decision d = s.router.onEvent().decision;
+        c.expect(d.action == RouteAction::Unicast && d.nextHop == 7,
+                 "a transit forager goes to the neighbour its header names");
+    }
+}
 
 void TestForwardingExpiryIgnoresRefreshOrder(Checker& c) {
     Solo s;

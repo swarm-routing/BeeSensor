@@ -70,9 +70,23 @@ void Router::received(Kind kind) {
 
 // ---- expiry (fidelity.md: path maintenance; forager TTL; entry lifetime) ----
 
+template <typename Predicate> void Router::removePaths(Predicate gone) {
+    std::vector<std::pair<NodeAddress, NodeAddress>> removed;  // (sink, next hop)
+    std::erase_if(paths_, [&](const Path& p) {
+        if (!gone(p)) return false;
+        removed.emplace_back(p.sink, p.nextHop);
+        return true;
+    });
+    if (removed.empty()) return;
+    windowStale_ = true;
+    // last: an observer may call back into the router and change the paths
+    for (const auto& [sink, nextHop] : removed)
+        if (observer_) observer_->onRouteChanged(sink, nextHop, false);
+}
+
 void Router::expirePaths() {
     const Time t = now();
-    const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
+    removePaths([&](const Path& p) {
         // [SUF12] §4.5.2 with Config::pathRemovalByDance: no forager left
         // and none returned for FORAGERWAIT; v0: foragers out, none back
         const bool lost =
@@ -80,10 +94,8 @@ void Router::expirePaths() {
                 ? p.foragersLeft == 0 && t - p.danceZeroAt > config_.foragerReturnWait
                 : p.outstanding > 0 && t - p.oldestOutstanding > config_.foragerReturnWait;
         const bool idle = t - p.lastActive > config_.foragerTtl;
-        if ((lost || idle) && observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
         return lost || idle;
     });
-    if (erased > 0) windowStale_ = true;
 }
 
 void Router::forgetPaths() {
@@ -92,7 +104,7 @@ void Router::forgetPaths() {
     windowStale_ = true;
     if (!observer_) return;
     for (const Path& p : gone)
-        observer_->onRouteChanged(p.sink, p.nextHop, false);
+        if (observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
 }
 
 void Router::expire() {
@@ -236,8 +248,8 @@ EventDecision Router::pack(bool transit) {
             h.pathId = kTransitPathId;
             h.hops = 0;
             h.energy = kEnergyUnset;
-            if (observer_) observer_->onDataDecision(b->node, RouteAction::Unicast);
-            return {Decision::unicast(b->node, h)};
+            if (observer_) observer_->onDataDecision(h.sink, RouteAction::Unicast);
+            return {Decision::unicast(h.sink, h)};
         }
         // a neighbour is scouting: no parallel scout; the event waits for its
         // beacon, or for the end of the deferral
@@ -409,8 +421,13 @@ void Router::addPath(const Path& p) {
             std::min_element(paths_.begin(), paths_.end(),
                              [](const Path& a, const Path& b) { return a.dance < b.dance; });
         if (worst->dance >= p.dance) return;
-        if (observer_) observer_->onRouteChanged(worst->sink, worst->nextHop, false);
+        const Path evicted = *worst;
         paths_.erase(worst);
+        windowStale_ = true;
+        if (observer_) observer_->onRouteChanged(evicted.sink, evicted.nextHop, false);
+        // from the top: the observer may have called back and added a path
+        addPath(p);
+        return;
     }
     paths_.push_back(p);
     windowStale_ = true;
@@ -465,7 +482,8 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
         return Decision::drop();
     }
     cached->second.answered = true;
-    addForwarding(key, Forwarding{from, cached->second.prevHop, now()});
+    const NodeAddress prevHop = cached->second.prevHop;
+    addForwarding(key, Forwarding{from, prevHop, now()});
     BackwardScout b = scout;
     b.energy = minEnergy(b.energy, ownEnergy());
     // the sink counted the first copy's hops; a replica that took over this
@@ -473,7 +491,7 @@ Decision Router::onBackwardScout(const BackwardScout& scout, NodeAddress from) {
     const int corrected = int{b.hops} - int{cached->second.firstHops} + int{cached->second.hops};
     b.hops = static_cast<std::uint8_t>(std::clamp(corrected, 1, 0xFF));
     sent(Kind::BackwardScout, false);
-    return Decision::unicast(cached->second.prevHop, b);
+    return Decision::unicast(prevHop, b);
 }
 
 // ---- foraging and swarming ----
@@ -510,8 +528,9 @@ Decision Router::onData(DataHeader& header, NodeAddress /*from*/) {
         return Decision::deliver();
     }
     header.energy = minEnergy(header.energy, ownEnergy());
+    const NodeAddress nextHop = it->second.nextHop;  // read before the report, as below
     if (observer_) observer_->onDataDecision(header.sink, RouteAction::Unicast);
-    return Decision::unicast(it->second.nextHop, header);
+    return Decision::unicast(nextHop, header);
 }
 
 void Router::sendSwarm(PathKey key) {
@@ -529,8 +548,9 @@ void Router::sendSwarm(PathKey key) {
     auto f = forwarding_.find(key);
     if (f == forwarding_.end()) return;  // the path expired meanwhile
     f->second.at = now();
+    const NodeAddress prevHop = f->second.prevHop;
     sent(Kind::Swarm, false);
-    if (controlSink_) controlSink_(Decision::unicast(f->second.prevHop, s));
+    if (controlSink_) controlSink_(Decision::unicast(prevHop, s));
 }
 
 void Router::armSwarmTimer() {
@@ -585,9 +605,10 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
             const bool better = std::any_of(paths_.begin(), paths_.end(),
                                             [&](const Path& q) { return q.dance > dance; });
             if (better) {
-                if (observer_) observer_->onRouteChanged(p->sink, p->nextHop, false);
+                const NodeAddress nextHop = p->nextHop;
                 paths_.erase(p);
                 refilled = false;
+                if (observer_) observer_->onRouteChanged(swarm.sink, nextHop, false);
             }
         }
         if (refilled && queuedEvents_ > 0) {
@@ -600,8 +621,9 @@ Decision Router::onSwarm(const Swarm& swarm, NodeAddress /*from*/) {
     auto it = forwarding_.find({swarm.sink, swarm.pathId});
     if (it == forwarding_.end()) return Decision::drop();
     it->second.at = now();
+    const NodeAddress prevHop = it->second.prevHop;
     sent(Kind::Swarm, false);
-    return Decision::unicast(it->second.prevHop, swarm);
+    return Decision::unicast(prevHop, swarm);
 }
 
 // ---- path removal by dance number (Config::pathRemovalByDance) ----
@@ -648,13 +670,10 @@ void Router::onDanceTimer() {
     danceTimerArmed_ = false;
     // every spent path due by the deadline the timer was armed for, not by
     // now(): the scheduler may round it a fraction of a tick early (#92)
-    const std::size_t erased = std::erase_if(paths_, [&](const Path& p) {
-        const bool due =
-            p.foragersLeft == 0 && p.danceZeroAt + config_.foragerReturnWait <= danceDue_;
-        if (due && observer_) observer_->onRouteChanged(p.sink, p.nextHop, false);
-        return due;
+    const Time deadline = danceDue_;
+    removePaths([&](const Path& p) {
+        return p.foragersLeft == 0 && p.danceZeroAt + config_.foragerReturnWait <= deadline;
     });
-    if (erased > 0) windowStale_ = true;
     expire();
     if (paths_.empty() && queuedEvents_ > 0) {
         // [SUF12] §4.5.2: every path to the sink is broken and events wait
