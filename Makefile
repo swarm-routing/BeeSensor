@@ -96,7 +96,7 @@ SWARM_CORE_DIR ?= $(if $(VCPKG_ROOT),,$(SWARM_CORE_SRC)/core)
 CORE_BUILD = build/core$(if $(VCPKG_ROOT),,-local)
 core-test: $(if $(VCPKG_ROOT),,swarm-core) ## core/ alone, no ns-3: CMake + ctest with CI's strict warnings
 	cmake -S core -B $(CORE_BUILD) $(if $(VCPKG_ROOT),-DSWARM_CORE_DIR= -DCMAKE_TOOLCHAIN_FILE=$(VCPKG_ROOT)/scripts/buildsystems/vcpkg.cmake,-DSWARM_CORE_DIR=$(SWARM_CORE_DIR)) \
-		&& cmake --build $(CORE_BUILD) && ctest --test-dir $(CORE_BUILD) --output-on-failure
+		&& cmake --build $(CORE_BUILD) && ctest --test-dir $(CORE_BUILD) --output-on-failure --no-tests=error
 
 # org-sync:begin org-tools
 # The org tooling (check-headers, org-sync): a shallow clone, refreshed to ORG_REF,
