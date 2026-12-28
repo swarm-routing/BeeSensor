@@ -17,7 +17,8 @@ core/       simulator-agnostic algorithm + unit tests (no simulator headers; MIT
   beesensor-config.h   the v0 constants, each citing its docs/fidelity.md row
   beesensor-wire.*     forward/backward scout, swarm and forager header: versioned, little-endian (rule 3)
   beesensor-router.*   per-node state and decisions (packer, scouts, foragers, swarms; ports in, RouteDecisions out)
-  test/                plain CMake + ctest: wire roundtrip/fuzz, each rule, end to end on small topologies
+  test/                plain CMake + ctest: wire roundtrip/fuzz, each rule, end to end on small topologies; test-contract.cc:
+                       swarm-core's protocol contract suite (testbench/swarm-contract-tests.h), its own ctest case, core only (#196)
 ns3/        the ns-3 contrib module `beesensor` (GPL-2.0-only), compiling core/ on swarm-core
   model/               the header and the adapter (beesensor-routing-protocol.*: SwarmRoutingBase carrying out the core's
                        decisions; PathRemovalByDance and ScoutSuppression attributes, default off)
