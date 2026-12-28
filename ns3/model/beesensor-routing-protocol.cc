@@ -9,10 +9,12 @@
 #include "ns3/log.h"
 #include "ns3/nstime.h"
 #include "ns3/loopback-net-device.h"
+#include "ns3/simulator.h"
 #include "ns3/socket.h"
 #include "ns3/udp-header.h"
 
 #include <array>
+#include <memory>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -128,11 +130,19 @@ void RoutingProtocol::DoNodeStart() {
 }
 
 void RoutingProtocol::DropRouter() {
-    // The base cancels every pending timer and flushes the deferred queue
-    // right after this hook (GoDown), so nothing calls into the router again.
-    if (m_router) m_router->forgetPaths();  // the observer sees them removed
-    m_router.reset();
+    // The base cancels every pending timer of its own and flushes the deferred
+    // queue right after this hook (GoDown); the router's go here.
     m_deferred.clear();
+    if (!m_router) return;
+    // out of the members first: a sink of the removals may restart the node
+    std::shared_ptr<SwarmTimerScheduler> timers = std::move(m_routerTimers);
+    std::shared_ptr<core::Router> router = std::move(m_router);
+    router->forgetPaths();  // the observer sees them removed
+    router->setObserver(nullptr);
+    timers->CancelAll();
+    // A trace sink may take the node down from inside a call of this very
+    // router (#201): it lives on until the event under way is over.
+    Simulator::ScheduleNow([timers, router] {});
 }
 
 void RoutingProtocol::CreateRouter() {
@@ -141,8 +151,9 @@ void RoutingProtocol::CreateRouter() {
     core::Config config;
     config.pathRemovalByDance = m_pathRemovalByDance;
     config.scoutSuppression = m_scoutSuppression;
+    m_routerTimers = std::make_unique<SwarmTimerScheduler>();
     m_router = std::make_unique<core::Router>(ToNodeAddress(MainAddress()), m_sink, config, m_clock,
-                                              Rng(), Timers(), &m_energy);
+                                              Rng(), *m_routerTimers, &m_energy);
     m_router->setObserver(&Observer());
     m_router->setControlSink([this](const core::Decision& d) {
         if (d.action == RouteAction::Broadcast && d.message) {
@@ -151,7 +162,7 @@ void RoutingProtocol::CreateRouter() {
             // search for, and the core learns so (its retries stop).
             GetDeferredQueue()->Purge();
             if (GetDeferredQueue()->Size() == 0) {
-                m_router->setQueuedEvents(0);
+                if (m_router) m_router->setQueuedEvents(0);  // else a drop took the node down
                 return;
             }
             Broadcast(MakeControlPacket(*d.message));
@@ -163,9 +174,9 @@ void RoutingProtocol::CreateRouter() {
 }
 
 void RoutingProtocol::DoDispose() {
-    // The base cancels the core's pending timers first; then the router goes.
     SwarmRoutingBase::DoDispose();
     m_router.reset();
+    m_routerTimers.reset();
     m_l3 = nullptr;
     m_lcb = LocalDeliverCallback();
     m_deferred.clear();
@@ -359,6 +370,10 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         // The deferred queue is the event cache: it drops held events on its
         // own (age, overflow), so the core admits by what it still holds.
         GetDeferredQueue()->Purge();
+        if (!m_router) {  // the error callback of a purged event took the node down
+            DropData(p, header, ecb);
+            return true;
+        }
         m_router->setQueuedEvents(GetDeferredQueue()->Size());
         if (Originate(p, own, ucb, ecb) == Outcome::Queued) {
             Defer(p, own, ucb, ecb);  // held until RouteReady
@@ -383,6 +398,10 @@ bool RoutingProtocol::RouteInput(Ptr<const Packet> p, const Ipv4Header& header,
         // foragers): the core admits it by the events the queue still holds,
         // as for this node's own
         GetDeferredQueue()->Purge();
+        if (!m_router) {  // the error callback of a purged event took the node down
+            DropData(p, header, ecb);
+            return true;
+        }
         m_router->setQueuedEvents(GetDeferredQueue()->Size());
     }
     const core::Decision d = m_router->onData(forager, from);

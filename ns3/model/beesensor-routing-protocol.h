@@ -173,6 +173,9 @@ private:
     /// The stack's local delivery (Ipv4L3Protocol::LocalDeliver, which is not
     /// public), as RouteInput last received it.
     LocalDeliverCallback m_lcb;
+    /// The router of this life (null while down), with its own timers: what it
+    /// still schedules after it was dropped goes when it does.
+    std::unique_ptr<SwarmTimerScheduler> m_routerTimers;
     std::unique_ptr<core::Router> m_router;
     /// Destinations with events in the deferred queue: at most one per
     /// address the node's applications send to (golden rule 7: the queue's
