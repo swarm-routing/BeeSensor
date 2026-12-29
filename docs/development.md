@@ -94,6 +94,7 @@ docker run --rm -v "$PWD:/src/beesensor:ro" -v "$PWD/../swarm-adapter-ns3:/src/s
 | --- | --- | --- |
 | `core/` unit tests and the protocol contract suite | `make core-test` | `core` (core.yml) |
 | `core/` under ASan + UBSan (needs `VCPKG_ROOT`) | `cmake -S core -B build/sanitized -DCMAKE_BUILD_TYPE=Debug -DBEESENSOR_CORE_SANITIZE=ON -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" && cmake --build build/sanitized -j && ctest --test-dir build/sanitized --output-on-failure --no-tests=error` | `core` |
+| `core/` as its vcpkg port is built, Release with `-fPIC` (needs `VCPKG_ROOT`) | `cmake -S core -B build/release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" && cmake --build build/release -j && ctest --test-dir build/release --output-on-failure --no-tests=error` | `core` |
 | `core/` tests, then the ns-3 suites (`test.py -s beesensor` and swarm-core's), strict warnings as errors | `make test` | `ci / ns-latest debug` |
 | the same on the sanitized image | `make test NS3_IMAGE=ghcr.io/swarm-routing/ns3-dev:latest-sanitized` | `ci / ns-latest sanitized` |
 
