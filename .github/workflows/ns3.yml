@@ -69,6 +69,9 @@ jobs:
       # Older images may predate these options: automatic `latest` legs only.
       strict-warnings: ${{ inputs.ns3-versions == '' }}
       coverage: ${{ inputs.ns3-versions == '' }}
+      # without gcov's branches for exceptions, Codecov counts a line as covered
+      # when its real conditions are tested (swarm-routing/.github#193)
+      coverage-branch-filter: true
       sonar: ${{ inputs.ns3-versions == '' }}
       # The delivery smoke through the harness: converge mode (every flow to
       # node 0, BeeSensor's sink; golden rule 13) on a static field (pause
